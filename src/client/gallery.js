@@ -36,6 +36,8 @@
     const densityOptions = [...(densityMenu?.querySelectorAll('[data-density]') || [])]
     const densityControl = document.querySelector('.grid-density-control')
     const scrollControls = document.querySelector('#gallery-scroll-controls')
+    const scrollToTop = document.querySelector('#scroll-to-top')
+    const scrollToBottom = document.querySelector('#scroll-to-bottom')
     const selectionActions = document.querySelector('#selection-actions')
     const selectionToggle = document.querySelector('#toggle-selection')
     const trashSelected = document.querySelector('#trash-selected')
@@ -100,11 +102,32 @@
         if (event.key === 'Escape') closeDensityMenu(false)
     })
     const updateScrollControls = () => {
-        if (scrollControls) scrollControls.hidden = window.scrollY < 480
+        if (!scrollControls) return
+        const scroller = document.scrollingElement || document.documentElement
+        const lineHeight = Number.parseFloat(window.getComputedStyle(page).lineHeight) || 24
+        const distanceFromBottom = Math.max(0, scroller.scrollHeight - window.innerHeight - window.scrollY)
+        const grid = root?.querySelector('.photo-grid')
+        const firstCard = grid?.querySelector('.photo-card')
+        const rowHeight = firstCard
+            ? firstCard.getBoundingClientRect().height + (Number.parseFloat(window.getComputedStyle(grid).rowGap) || 0)
+            : lineHeight
+        const groups = [...(root?.querySelectorAll('.photo-group[data-month-key]') || [])]
+        const newestMonth = groups.reduce((newest, group) => group.dataset.monthKey > newest ? group.dataset.monthKey : newest, '')
+        const visibleGroup = groups.find(group => group.getBoundingClientRect().bottom > lineHeight * 3)
+        const hasScrolledPastNewestMonth = Boolean(newestMonth && visibleGroup?.dataset.monthKey < newestMonth)
+        const awayFromTop = window.scrollY > lineHeight * 3
+        const farFromBottom = distanceFromBottom >= rowHeight * 10 || hasScrolledPastNewestMonth
+        const showTop = awayFromTop && farFromBottom
+        const showBottom = distanceFromBottom > lineHeight * 3
+        if (scrollToTop) scrollToTop.hidden = !showTop
+        if (scrollToBottom) scrollToBottom.hidden = !showBottom
+        scrollControls.hidden = !showTop && !showBottom
     }
     window.addEventListener('scroll', updateScrollControls, { passive: true })
-    document.querySelector('#scroll-to-top')?.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }))
-    document.querySelector('#scroll-to-bottom')?.addEventListener('click', () => window.scrollTo({
+    window.addEventListener('resize', updateScrollControls, { passive: true })
+    if (root && typeof ResizeObserver !== 'undefined') new ResizeObserver(updateScrollControls).observe(root)
+    scrollToTop?.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }))
+    scrollToBottom?.addEventListener('click', () => window.scrollTo({
         top: document.scrollingElement?.scrollHeight || document.documentElement.scrollHeight,
         behavior: 'smooth',
     }))

@@ -179,7 +179,7 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 .muted { color: #999; }
 .gallery-page [hidden] { display: none !important; }
 .gallery-scroll-controls {
-    position: fixed; z-index: 6; right: 1rem; bottom: 1rem; display: flex; gap: .45rem;
+    position: fixed; z-index: 6; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; gap: .45rem;
 }
 .gallery-scroll-button {
     display: grid; width: 2.5rem; height: 2.5rem; place-items: center; padding: 0;
@@ -188,7 +188,7 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 }
 .gallery-scroll-button:hover { border-color: #777; background: #292929; }
 .gallery-scroll-button svg {
-    width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8;
+    width: 1.65rem; height: 1.65rem; fill: none; stroke: currentColor; stroke-width: 2.2;
     stroke-linecap: round; stroke-linejoin: round;
 }
 :root[data-theme="light"] .gallery-scroll-button { border-color: #c7cbd0; background: #fffffff0; color: #30343a; }
@@ -227,10 +227,10 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 .gallery-page > header .hanasand-header__actions { width: auto; flex: 0 0 auto; margin-left: auto; }
 .gallery-page > header .cdn-header-actions { width: auto; justify-content: flex-end; margin-left: auto; }
 .gallery-page > header .account-actions { margin-left: 0; }
-.gallery-page > header .hanasand-header__links {
+.gallery-page > header.cdn-header .hanasand-header__links {
     display: flex; flex: 0 1 auto; justify-content: flex-start; overflow: hidden; margin-left: 0;
 }
-.gallery-page > header .hanasand-header__links a[href="/gallery"] {
+.gallery-page > header.cdn-header .hanasand-header__links a[href="/gallery"] {
     overflow: hidden; color: #bdbdbd; font-size: 1rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap;
 }
 #library-menu-toggle {
@@ -542,7 +542,7 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
     main.login-page header { align-items: flex-start; flex-direction: column; gap: .5rem; }
     main.login-page header nav { align-self: flex-end; }
     .gallery-page > header { min-height: 3rem; padding: .5rem .8rem; flex-wrap: nowrap; gap: .45rem; }
-    .gallery-page > header .hanasand-header__links { order: 0; width: auto; min-width: 0; padding: 0; }
+    .gallery-page > header.cdn-header .hanasand-header__links { order: 0; width: auto; min-width: 0; padding: 0; }
     .gallery-page > header .hanasand-header__actions { min-width: 0; gap: .3rem; }
     .gallery-page > header .cdn-header-actions { gap: .25rem; }
     .photo-library-layout { position: relative; display: block; min-height: calc(100vh - 3rem); }
@@ -827,9 +827,9 @@ aria-haspopup="menu" aria-expanded="false" aria-controls="grid-density-menu" tit
 </section></div>
 <div id="gallery-scroll-controls" class="gallery-scroll-controls" hidden>
 <button id="scroll-to-top" class="gallery-scroll-button" type="button" aria-label="Go to top" title="Go to top">
-<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16V8m-4 4 4-4 4 4"/></svg></button>
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
 <button id="scroll-to-bottom" class="gallery-scroll-button" type="button" aria-label="Go to bottom" title="Go to bottom">
-<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4 4 4 4-4"/></svg></button>
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-7-7 7 7 7-7"/></svg></button>
 </div>
 <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo viewer"><div class="viewer-layout">
 <div class="viewer-stage"><div class="viewer-toolbar"><span id="viewer-count" class="muted"></span>
