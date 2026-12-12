@@ -257,6 +257,34 @@
         if (!state.month) return filteredUrl
         return appendQuery(filteredUrl, new URLSearchParams({ month: state.month }))
     }
+    let leavingForLogin = false
+    let activeSessionCheck = null
+    const redirectToLogin = () => {
+        if (leavingForLogin) return
+        leavingForLogin = true
+        const returnTo = location.pathname + location.search + location.hash
+        location.replace('/login?returnTo=' + encodeURIComponent(returnTo))
+    }
+    const checkActiveSession = () => {
+        if (isPublic || leavingForLogin) return Promise.resolve()
+        if (activeSessionCheck) return activeSessionCheck
+        activeSessionCheck = fetch('/api/auth/session', {
+            credentials: 'same-origin', cache: 'no-store',
+        }).then(async response => {
+            if (response.status === 401) return redirectToLogin()
+            if (!response.ok) return
+            const auth = await response.json()
+            if (auth?.id) window.cdnAuthUser = auth
+        }).catch(() => {}).finally(() => { activeSessionCheck = null })
+        return activeSessionCheck
+    }
+    if (!isPublic) {
+        window.setInterval(() => { void checkActiveSession() }, 15_000)
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') void checkActiveSession()
+        })
+        window.addEventListener('focus', () => { void checkActiveSession() })
+    }
     let sessionRecovery = null
     const recoverSession = () => {
         if (sessionRecovery) return sessionRecovery
@@ -290,7 +318,7 @@
             const session = await recoverSession()
             if (session === 'valid') response = await request()
             else if (session === 'expired') {
-                location.replace('/login?returnTo=' + encodeURIComponent(location.pathname))
+                redirectToLogin()
                 throw Error('Sign in required.')
             } else {
                 throw Error('Could not verify your sign-in. Please try again.')
