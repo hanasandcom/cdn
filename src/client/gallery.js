@@ -206,7 +206,8 @@
         if (!librarySidebar.contains(event.target) && !libraryMenuToggle?.contains(event.target)) setSidebarOpen(false)
     })
     const state = {
-        files: [], allFiles: [], recentFiles: [], albums: [], activeAlbum: null, libraryTotal: 0,
+        files: [], allFiles: [], recentFiles: [], albums: [], activeAlbum: null,
+        libraryTotal: 0, libraryComplete: false,
         view: 'library', selected: new Set(), selecting: false, offset: 0, recentOffset: 0, trashOffset: 0,
         albumOffset: 0, photos: [], photoIndex: 0, search: '', month: '', months: [], searchRequest: 0,
     }
@@ -415,6 +416,10 @@
         ? Number(state.months.find(item => item.month_key === state.month)?.photo_count || 0)
         : state.months.reduce((total, item) => total + Number(item.photo_count || 0), 0)
     const updateUserLoadMore = () => {
+        if (state.view === 'library') {
+            loadMore.hidden = true
+            return
+        }
         const offset = state.view === 'recent' ? state.recentOffset : state.offset
         const total = state.view === 'recent' ? matchingPhotoCount() : state.libraryTotal || matchingPhotoCount()
         loadMore.hidden = offset >= total
@@ -930,12 +935,18 @@
         if (isPublic || !window.cdnAuthUser || !['library', 'favorites', 'images', 'videos'].includes(state.view)) return
         if (oldestPreparation) return oldestPreparation
         oldestPreparation = (async () => {
-            while (state.offset < state.libraryTotal && ['library', 'favorites', 'images', 'videos'].includes(state.view)) {
+            while (!state.libraryComplete && ['library', 'favorites', 'images', 'videos'].includes(state.view)) {
                 const request = state.searchRequest
                 const next = await api(libraryMetadataUrl(state.offset))
-                if (request !== state.searchRequest || !next.items?.length) break
+                if (request !== state.searchRequest) break
+                if (!next.items?.length) {
+                    state.libraryComplete = true
+                    updateUserLoadMore()
+                    break
+                }
                 state.offset += next.items.length
                 state.libraryTotal = next.total
+                state.libraryComplete = next.items.length < next.limit
                 state.allFiles.push(...next.items)
                 state.files = state.allFiles
                 updateUserLoadMore()
@@ -1196,6 +1207,7 @@
                 state.months = months
                 state.offset = metadata.items.length
                 state.libraryTotal = metadata.total
+                state.libraryComplete = metadata.items.length < metadata.limit
                 updateUserLoadMore()
                 renderFiles()
             }
@@ -1325,6 +1337,7 @@
         state.activeAlbum = null
         state.selected.clear()
         state.libraryTotal = 0
+        state.libraryComplete = false
         const viewTitles = {
             library: 'Library', recent: 'Recent', favorites: 'Favorites', images: 'Images', videos: 'Videos', trash: 'Trash',
         }
@@ -1356,6 +1369,7 @@
                 state.allFiles = files
                 state.offset = files.length
                 state.libraryTotal = filesResult.total
+                state.libraryComplete = files.length < filesResult.limit
             }
             state.months = months
             state.files = files
@@ -1429,6 +1443,7 @@
                 state.files = metadata.items
                 state.offset = metadata.items.length
                 state.libraryTotal = metadata.total
+                state.libraryComplete = metadata.items.length < metadata.limit
                 state.months = months
                 updateUserLoadMore()
             }
@@ -1440,8 +1455,9 @@
     loadMore?.addEventListener('click', () => loadMoreFiles().catch(error => { loadMore.textContent = error.message }))
     const moreObserver = new IntersectionObserver(entries => {
         const bounds = document.querySelector('#scroll-sentinel')?.getBoundingClientRect()
+        const canLoadMore = state.view === 'library' ? !state.libraryComplete : !loadMore.hidden
         if (entries.some(entry => entry.isIntersecting) && bounds?.top < window.innerHeight + 600
-            && bounds.bottom > -600 && root.getAttribute('aria-busy') !== 'true' && !loadMore.hidden && !loadMore.disabled) {
+            && bounds.bottom > -600 && root.getAttribute('aria-busy') !== 'true' && canLoadMore && !loadMore.disabled) {
             loadMoreFiles().catch(error => { loadMore.textContent = error.message })
         }
     }, { rootMargin: '600px' })
@@ -1454,7 +1470,9 @@
         renderSidebar()
     }
     async function loadMoreFiles() {
-        if (loadMore.disabled || loadMore.hidden) return
+        const infiniteLibrary = !isPublic && state.view === 'library'
+        if (loadMore.disabled || (loadMore.hidden && !infiniteLibrary)
+            || (infiniteLibrary && state.libraryComplete)) return
         const request = state.searchRequest
         if (state.view === 'trash') {
             loadMore.disabled = true
@@ -1521,9 +1539,14 @@
         try {
             const next = await api(libraryMetadataUrl(state.offset))
             if (request !== state.searchRequest) return
-            if (!next.items.length) return
+            if (!next.items.length) {
+                state.libraryComplete = true
+                updateUserLoadMore()
+                return
+            }
             state.offset += next.items.length
             state.libraryTotal = next.total
+            state.libraryComplete = next.items.length < next.limit
             state.allFiles.push(...next.items)
             state.files = state.allFiles
             updateUserLoadMore()
@@ -1558,6 +1581,7 @@
             state.months = months
             state.offset = metadata.items.length
             state.libraryTotal = metadata.total
+            state.libraryComplete = metadata.items.length < metadata.limit
             updateUserLoadMore()
             renderFiles({ newest: true })
         }).catch(error => showError(error.message || 'The photo library could not be loaded.'))
