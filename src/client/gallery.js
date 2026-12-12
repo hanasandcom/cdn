@@ -319,8 +319,10 @@
     const groupDate = file => {
         const date = photoDate(file)
         if (!date) return 'Date unknown'
+        const year = file.photo_taken_at ? date.getUTCFullYear() : date.getFullYear()
         return new Intl.DateTimeFormat(undefined, {
-            month: 'long', year: 'numeric', ...(file.photo_taken_at ? { timeZone: 'UTC' } : {}),
+            month: 'long', ...(year === new Date().getFullYear() ? {} : { year: 'numeric' }),
+            ...(file.photo_taken_at ? { timeZone: 'UTC' } : {}),
         }).format(date)
     }
     const monthKey = file => {
@@ -790,6 +792,8 @@
             heading.className = 'photo-group-heading'
             const dateHeading = document.createElement('h3')
             dateHeading.textContent = dateLabel
+            dateHeading.style.fontWeight = '400'
+            dateHeading.style.color = document.documentElement.dataset.theme === 'light' ? '#626970' : '#b8b8b8'
             heading.append(dateHeading)
             if (placeLabel) {
                 const place = document.createElement('span')
