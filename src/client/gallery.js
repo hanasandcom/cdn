@@ -279,7 +279,7 @@
         return activeSessionCheck
     }
     if (!isPublic) {
-        window.setInterval(() => { void checkActiveSession() }, 15_000)
+        window.setInterval(() => { void checkActiveSession() }, 60_000)
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') void checkActiveSession()
         })
