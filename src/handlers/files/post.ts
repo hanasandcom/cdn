@@ -4,7 +4,7 @@ import tokenWrapper from '#utils/auth/tokenWrapper.ts'
 import { persistFile, maxFileBytes, StorageError } from '#utils/fileStorage.ts'
 import { beginGuestUpload, beginUpload } from '#utils/uploadGuard.ts'
 import { getSessionUserId } from '#utils/auth/session.ts'
-import { readPhotoMetadata } from '#utils/photoMetadata.ts'
+import { parseSourceModifiedAt, readPhotoMetadata } from '#utils/photoMetadata.ts'
 import { createPhotoThumbnail } from '#utils/photoThumbnail.ts'
 import { findUploadedKey, isUploadKey } from '#utils/uploadIdempotency.ts'
 
@@ -30,9 +30,11 @@ export default async function postFile(req: FastifyRequest<{ Headers: UploadHead
         }
         const fields: Record<string, string> = {}
         let data: Buffer | undefined
-        for await (const part of req.parts({ limits: { fileSize: maxFileBytes, files: 1, fields: 4, parts: 5 } })) {
+        for await (const part of req.parts({ limits: { fileSize: maxFileBytes, files: 1, fields: 5, parts: 6 } })) {
             if (part.type === 'file') data = await part.toBuffer()
-            else if (['name', 'description', 'path', 'type'].includes(part.fieldname)) fields[part.fieldname] = String(part.value)
+            else if (['name', 'description', 'path', 'type', 'sourceModifiedAt'].includes(part.fieldname)) {
+                fields[part.fieldname] = String(part.value)
+            }
         }
         if (!fields.name || !data) return res.status(400).send({ error: 'Missing name or file.' })
         if (fields.name.length > 255 || /[\r\n\0]/.test(fields.name)) return res.status(400).send({ error: 'Invalid file name.' })
@@ -55,11 +57,12 @@ export default async function postFile(req: FastifyRequest<{ Headers: UploadHead
         await persistFile(owner, data, async (client, key, thumbnailKey, thumbnailSize) => {
             await client.query(`INSERT INTO files
                 (id,name,description,data,path,type,owner,storage_key,storage_size,thumbnail_storage_key,thumbnail_size,thumbnail_processed,
-                 photo_taken_at,photo_taken_offset_minutes,location_label,latitude,longitude,upload_key)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+                 photo_taken_at,photo_taken_offset_minutes,source_modified_at,location_label,latitude,longitude,upload_key)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
             [id, fields.name, fields.description || null, Buffer.alloc(0), path, type, owner, key, data!.length,
                 thumbnailKey || null, thumbnailSize || null, true,
-                metadata.photoTakenAt, metadata.photoTakenOffsetMinutes, metadata.locationLabel,
+                metadata.photoTakenAt, metadata.photoTakenOffsetMinutes,
+                parseSourceModifiedAt(fields.sourceModifiedAt || ''), metadata.locationLabel,
                 metadata.latitude, metadata.longitude, uploadKey || null])
         }, undefined, thumbnail)
         return res.send({ id, path, owner: userId || null, ...(uploadKey ? { uploadKey } : {}) })

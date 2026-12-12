@@ -140,8 +140,12 @@
             data.set('file', item.file)
             data.set('name', item.file.name)
             data.set('type', item.file.type || 'application/octet-stream')
+            data.set('sourceModifiedAt', String(item.file.lastModified || ''))
         } else {
-            for (const item of items) data.append(`files:${item.key}`, item.file, item.file.name)
+            for (const item of items) {
+                data.append(`sourceModified:${item.key}`, String(item.file.lastModified || ''))
+                data.append(`files:${item.key}`, item.file, item.file.name)
+            }
         }
         while (!paused) {
             try {
@@ -280,6 +284,7 @@
             data.set('file', file)
             data.set('name', file.name)
             data.set('type', file.type || 'application/octet-stream')
+            data.set('sourceModifiedAt', String(file.lastModified || ''))
             let response
             do {
                 response = await fetch('/api/files', { method: 'POST', body: data, credentials: 'same-origin' })

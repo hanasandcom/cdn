@@ -8,6 +8,7 @@ import postBulkFiles from './handlers/files/postBulk.ts'
 import deleteFile from './handlers/files/delete.ts'
 import getFileByPath from './handlers/files/getByPath.ts'
 import getUserFiles from './handlers/files/getUserFiles.ts'
+import getUserFileMetadata from './handlers/files/getUserFileMetadata.ts'
 import getUserTimeline from './handlers/files/getUserTimeline.ts'
 import updateFavorite from './handlers/files/favorite.ts'
 import getShare from './handlers/shares/get.ts'
@@ -73,6 +74,7 @@ export default async function apiRoutes(fastify: FastifyInstance) {
     fastify.get('/files/check', checkPath)
     fastify.get('/files/path/:id', getFileByPath)
     fastify.get('/files/user/:id/timeline', getUserTimeline)
+    fastify.get('/files/user/:id/metadata', getUserFileMetadata)
     fastify.get('/files/user/:id', getUserFiles)
     fastify.patch('/files/:id/favorite', updateFavorite)
     fastify.get('/files/:id', getFile)

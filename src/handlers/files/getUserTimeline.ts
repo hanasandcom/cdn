@@ -34,13 +34,13 @@ export default async function getUserTimeline(
                 CASE WHEN photo_taken_at IS NOT NULL
                     THEN (photo_taken_at AT TIME ZONE 'UTC')
                         + COALESCE(photo_taken_offset_minutes,0) * INTERVAL '1 minute'
-                    ELSE uploaded_at AT TIME ZONE 'UTC'
+                    ELSE source_modified_at AT TIME ZONE 'UTC'
                 END,
                 'YYYY-MM'
             ) AS month_key,
             COUNT(*)::int AS photo_count
             FROM files
-            WHERE owner=$1 AND deleted_at IS NULL
+            WHERE owner=$1 AND deleted_at IS NULL AND COALESCE(photo_taken_at,source_modified_at) IS NOT NULL
               AND type IN ('image/jpeg','image/png','image/gif','image/webp','image/avif','image/heic','image/heif',
                   'video/mp4','video/webm','video/ogg','video/quicktime')
               AND ($2='' OR strpos(lower(name),lower($2))>0

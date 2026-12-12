@@ -45,7 +45,7 @@ export default async function getUserFiles(
     const offset = Math.max(0, Math.min(1000000, Number.parseInt(req.query.offset || '0', 10) || 0))
     const order = req.query.sort === 'uploaded'
         ? 'uploaded_at DESC, id DESC'
-        : 'COALESCE(photo_taken_at,uploaded_at) DESC, id DESC'
+        : 'COALESCE(photo_taken_at,source_modified_at) DESC NULLS LAST, id DESC'
     const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : ''
     const month = req.query.month ? req.query.month : ''
     if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
@@ -60,7 +60,7 @@ export default async function getUserFiles(
     try {
         const result = await run(
             `SELECT id, name, description, type, path, owner, uploaded_at,
-                    photo_taken_at, photo_taken_offset_minutes, location_label, latitude, longitude, is_favorite,
+                    photo_taken_at, photo_taken_offset_minutes, source_modified_at, location_label, latitude, longitude, is_favorite,
                     COALESCE(storage_size,octet_length(data)) AS size_bytes
              FROM files
              WHERE owner = $1 AND deleted_at IS NULL
@@ -68,9 +68,8 @@ export default async function getUserFiles(
                     OR strpos(lower(concat_ws(' ',location_label,latitude::text,longitude::text)),lower($4)) > 0)
                AND ($5 = '' OR TO_CHAR(
                     CASE WHEN photo_taken_at IS NOT NULL
-                        THEN (photo_taken_at AT TIME ZONE 'UTC')
-                            + COALESCE(photo_taken_offset_minutes,0) * INTERVAL '1 minute'
-                        ELSE uploaded_at AT TIME ZONE 'UTC'
+                        THEN (photo_taken_at AT TIME ZONE 'UTC') + COALESCE(photo_taken_offset_minutes,0) * INTERVAL '1 minute'
+                        ELSE source_modified_at AT TIME ZONE 'UTC'
                     END, 'YYYY-MM')=$5)
                AND ($6 = '' OR is_favorite)
                AND ($7 = '' OR ($7='all' AND type IN (

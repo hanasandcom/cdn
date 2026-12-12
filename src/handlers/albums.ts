@@ -54,13 +54,13 @@ async function albumTimeline(albumId: string, search: string) {
             CASE WHEN f.photo_taken_at IS NOT NULL
                 THEN (f.photo_taken_at AT TIME ZONE 'UTC')
                     + COALESCE(f.photo_taken_offset_minutes,0) * INTERVAL '1 minute'
-                ELSE f.uploaded_at AT TIME ZONE 'UTC'
+                ELSE f.source_modified_at AT TIME ZONE 'UTC'
             END,
             'YYYY-MM'
         ) AS month_key,
         COUNT(*)::int AS photo_count
         FROM photo_album_items pi JOIN files f ON f.id=pi.file_id AND f.deleted_at IS NULL
-        WHERE pi.album_id=$1
+        WHERE pi.album_id=$1 AND COALESCE(f.photo_taken_at,f.source_modified_at) IS NOT NULL
           AND (f.type IN ('image/jpeg','image/png','image/gif','image/webp','image/avif','image/heic','image/heif',
               'video/mp4','video/webm','video/ogg','video/quicktime'))
           AND ($2='' OR strpos(lower(f.name),lower($2))>0
@@ -146,7 +146,7 @@ export async function getAlbum(req: FastifyRequest<{ Params: AlbumParams, Querys
     const month = validMonth(req.query.month)
     if (month === 'invalid') return res.status(400).send({ error: 'Month must use YYYY-MM format.' })
     const [items, total] = await Promise.all([run(`SELECT f.id,f.name,f.type,f.owner,f.is_favorite,f.uploaded_at,f.photo_taken_at,
-        f.photo_taken_offset_minutes,f.location_label,f.latitude,f.longitude,
+        f.photo_taken_offset_minutes,f.source_modified_at,f.location_label,f.latitude,f.longitude,
         COALESCE(f.storage_size,octet_length(f.data)) AS size_bytes, pi.added_at, pi.added_by
         FROM photo_album_items pi JOIN files f ON f.id=pi.file_id AND f.deleted_at IS NULL
         WHERE pi.album_id=$1 AND f.type IN ('image/jpeg','image/png','image/gif','image/webp','image/avif','image/heic','image/heif',
@@ -156,8 +156,8 @@ export async function getAlbum(req: FastifyRequest<{ Params: AlbumParams, Querys
             AND ($5='' OR TO_CHAR(CASE WHEN f.photo_taken_at IS NOT NULL
                 THEN (f.photo_taken_at AT TIME ZONE 'UTC')
                     + COALESCE(f.photo_taken_offset_minutes,0) * INTERVAL '1 minute'
-                ELSE f.uploaded_at AT TIME ZONE 'UTC' END,'YYYY-MM')=$5)
-        ORDER BY COALESCE(f.photo_taken_at,f.uploaded_at) DESC,f.id LIMIT $2 OFFSET $3`,
+                ELSE f.source_modified_at AT TIME ZONE 'UTC' END,'YYYY-MM')=$5)
+        ORDER BY COALESCE(f.photo_taken_at,f.source_modified_at) DESC NULLS LAST,f.id LIMIT $2 OFFSET $3`,
     [id, limit, offset, search, month]),
     run(`SELECT COUNT(*)::int AS total FROM photo_album_items pi JOIN files f ON f.id=pi.file_id AND f.deleted_at IS NULL
         WHERE pi.album_id=$1 AND f.type IN ('image/jpeg','image/png','image/gif','image/webp','image/avif','image/heic','image/heif',
@@ -167,7 +167,7 @@ export async function getAlbum(req: FastifyRequest<{ Params: AlbumParams, Querys
             AND ($3='' OR TO_CHAR(CASE WHEN f.photo_taken_at IS NOT NULL
                 THEN (f.photo_taken_at AT TIME ZONE 'UTC')
                     + COALESCE(f.photo_taken_offset_minutes,0) * INTERVAL '1 minute'
-                ELSE f.uploaded_at AT TIME ZONE 'UTC' END,'YYYY-MM')=$3)`, [id, search, month])])
+                ELSE f.source_modified_at AT TIME ZONE 'UTC' END,'YYYY-MM')=$3)`, [id, search, month])])
     const timeline = await albumTimeline(id, search)
     const members = access.owner
         ? await run('SELECT user_id,role,added_at FROM photo_album_members WHERE album_id=$1 ORDER BY user_id', [id])
@@ -294,7 +294,7 @@ export async function getPublicAlbum(req: FastifyRequest<{ Params: AlbumParams, 
     const month = validMonth(req.query.month)
     if (month === 'invalid') return res.status(400).send({ error: 'Month must use YYYY-MM format.' })
     const [items, total] = await Promise.all([run(`SELECT f.id,f.name,f.type,f.uploaded_at,f.photo_taken_at,
-        f.photo_taken_offset_minutes,f.location_label,f.latitude,f.longitude,
+        f.photo_taken_offset_minutes,f.source_modified_at,f.location_label,f.latitude,f.longitude,
         COALESCE(f.storage_size,octet_length(f.data)) AS size_bytes
         FROM photo_album_items pi JOIN files f ON f.id=pi.file_id AND f.deleted_at IS NULL
         WHERE pi.album_id=$1 AND f.type IN ('image/jpeg','image/png','image/gif','image/webp','image/avif','image/heic','image/heif',
@@ -304,8 +304,8 @@ export async function getPublicAlbum(req: FastifyRequest<{ Params: AlbumParams, 
             AND ($5='' OR TO_CHAR(CASE WHEN f.photo_taken_at IS NOT NULL
                 THEN (f.photo_taken_at AT TIME ZONE 'UTC')
                     + COALESCE(f.photo_taken_offset_minutes,0) * INTERVAL '1 minute'
-                ELSE f.uploaded_at AT TIME ZONE 'UTC' END,'YYYY-MM')=$5)
-        ORDER BY COALESCE(f.photo_taken_at,f.uploaded_at) DESC,f.id
+                ELSE f.source_modified_at AT TIME ZONE 'UTC' END,'YYYY-MM')=$5)
+        ORDER BY COALESCE(f.photo_taken_at,f.source_modified_at) DESC NULLS LAST,f.id
         LIMIT $2 OFFSET $3`, [album.rows[0].id, limit, offset, search, month]),
     run(`SELECT COUNT(*)::int AS total
         FROM photo_album_items pi JOIN files f ON f.id=pi.file_id AND f.deleted_at IS NULL
@@ -316,7 +316,7 @@ export async function getPublicAlbum(req: FastifyRequest<{ Params: AlbumParams, 
         ) AND ($3='' OR TO_CHAR(CASE WHEN f.photo_taken_at IS NOT NULL
             THEN (f.photo_taken_at AT TIME ZONE 'UTC')
                 + COALESCE(f.photo_taken_offset_minutes,0) * INTERVAL '1 minute'
-            ELSE f.uploaded_at AT TIME ZONE 'UTC' END,'YYYY-MM')=$3)`, [album.rows[0].id, search, month])])
+            ELSE f.source_modified_at AT TIME ZONE 'UTC' END,'YYYY-MM')=$3)`, [album.rows[0].id, search, month])])
     const timeline = await albumTimeline(album.rows[0].id, search)
     return res.send({
         id: album.rows[0].id, name: album.rows[0].name, items: items.rows,

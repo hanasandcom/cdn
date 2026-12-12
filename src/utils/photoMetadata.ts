@@ -8,6 +8,15 @@ type PhotoMetadata = {
     longitude: number | null
 }
 
+export function parseSourceModifiedAt(value: string): Date | null {
+    const normalized = value.trim()
+    if (!normalized) return null
+    const numeric = /^\d{12,13}$/.test(normalized)
+    const date = numeric ? new Date(Number(normalized)) : new Date(normalized)
+    return Number.isFinite(date.getTime()) && date.getUTCFullYear() >= 1800
+        && date.getUTCFullYear() <= new Date().getUTCFullYear() + 1 ? date : null
+}
+
 type Tag = { description?: string, value?: unknown }
 
 function text(tag: Tag | undefined): string {
@@ -114,10 +123,13 @@ export function readPhotoMetadata(data: Buffer, type: string): PhotoMetadata {
             'DateTimeOriginal', 'DateCreated', 'CreateDate', 'CreationDate',
             'CreationTime', 'Timestamp', 'DateTimeDigitized', 'DateTime',
         ])
+        const gpsDate = firstTag([exif], ['GPSDateStamp'])
+        const gpsTime = firstTag([exif], ['GPSTimeStamp'])
         const takenOffset = firstTag([exif, xmp, pngText], [
             'OffsetTimeOriginal', 'OffsetTimeDigitized', 'OffsetTime',
         ])
-        const parsedTaken = taken ? parseDate(taken, takenOffset) : null
+        const parsedTaken = taken ? parseDate(taken, takenOffset)
+            : gpsDate ? parseDate(`${gpsDate}${gpsTime ? ` ${gpsTime}` : ''}`, 'Z') : null
         const gps = (tags.gps || {}) as { Latitude?: unknown, Longitude?: unknown }
         const latitude = coordinate(gps.Latitude)
             ?? coordinate(firstTag(groups, ['GPSLatitude', 'Latitude']))

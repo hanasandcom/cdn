@@ -27,7 +27,7 @@ beforeAll(async () => {
         id TEXT PRIMARY KEY,name TEXT,description TEXT,data BYTEA NOT NULL,path TEXT UNIQUE,type TEXT,owner TEXT,
         uploaded_at TIMESTAMPTZ DEFAULT NOW(),upload_key TEXT,storage_key TEXT,storage_size BIGINT,
         thumbnail_storage_key TEXT,thumbnail_size BIGINT,thumbnail_processed BOOLEAN DEFAULT FALSE,
-        photo_taken_at TIMESTAMPTZ,photo_taken_offset_minutes SMALLINT,location_label TEXT,
+        photo_taken_at TIMESTAMPTZ,photo_taken_offset_minutes SMALLINT,source_modified_at TIMESTAMPTZ,location_label TEXT,
         latitude DOUBLE PRECISION,longitude DOUBLE PRECISION,is_favorite BOOLEAN DEFAULT FALSE,
         deleted_at TIMESTAMPTZ,restore_private BOOLEAN NOT NULL DEFAULT FALSE,purge_started_at TIMESTAMPTZ,
         playback_storage_key TEXT,playback_size BIGINT

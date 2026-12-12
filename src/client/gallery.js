@@ -123,10 +123,23 @@
         if (scrollToBottom) scrollToBottom.hidden = !showBottom
         scrollControls.hidden = !showTop && !showBottom
     }
-    window.addEventListener('scroll', updateScrollControls, { passive: true })
+    window.addEventListener('scroll', () => {
+        const currentScrollY = window.scrollY
+        if (currentScrollY !== previousScrollY) {
+            galleryScrollDirection = currentScrollY < previousScrollY ? 'up' : 'down'
+            previousScrollY = currentScrollY
+            if (Date.now() - lastDirectionalPreloadAt >= 250) {
+                lastDirectionalPreloadAt = Date.now()
+                preloadDirectionalPreviews(galleryScrollDirection)
+            }
+        }
+        updateScrollControls()
+    }, { passive: true })
     window.addEventListener('resize', updateScrollControls, { passive: true })
     if (root && typeof ResizeObserver !== 'undefined') new ResizeObserver(updateScrollControls).observe(root)
-    scrollToTop?.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }))
+    scrollToTop?.addEventListener('pointerenter', () => { void prepareOldestPhotos() })
+    scrollToTop?.addEventListener('focus', () => { void prepareOldestPhotos() })
+    scrollToTop?.addEventListener('click', () => { void jumpToOldestPhoto() })
     scrollToBottom?.addEventListener('click', () => window.scrollTo({
         top: document.scrollingElement?.scrollHeight || document.documentElement.scrollHeight,
         behavior: 'smooth',
@@ -193,10 +206,14 @@
         if (!librarySidebar.contains(event.target) && !libraryMenuToggle?.contains(event.target)) setSidebarOpen(false)
     })
     const state = {
-        files: [], allFiles: [], recentFiles: [], albums: [], activeAlbum: null,
+        files: [], allFiles: [], recentFiles: [], albums: [], activeAlbum: null, libraryTotal: 0,
         view: 'library', selected: new Set(), selecting: false, offset: 0, recentOffset: 0, trashOffset: 0,
         albumOffset: 0, photos: [], photoIndex: 0, search: '', month: '', months: [], searchRequest: 0,
     }
+    let oldestPreparation = null
+    let previousScrollY = window.scrollY
+    let galleryScrollDirection = 'down'
+    let lastDirectionalPreloadAt = 0
     const fileUrl = (id, thumbnail = false) => '/api/files/' + encodeURIComponent(id)
         + (thumbnail ? '?variant=thumbnail' : '')
     const appendQuery = (url, params) => params.size
@@ -259,6 +276,9 @@
         }
         return result
     }
+    const libraryMetadataUrl = offset => withFilters(
+        `/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}/metadata?limit=5000&offset=${offset}`,
+    )
     const formatDate = value => {
         if (!value) return ''
         const date = new Date(value)
@@ -267,15 +287,17 @@
         }).format(date)
     }
     const photoDate = file => {
-        const date = new Date(file.photo_taken_at || file.uploaded_at)
-        if (!file.photo_taken_at || Number.isNaN(date.getTime())) return date
+        const value = file.photo_taken_at || file.source_modified_at
+        if (!value) return null
+        const date = new Date(value)
+        if (Number.isNaN(date.getTime()) || !file.photo_taken_at) return Number.isNaN(date.getTime()) ? null : date
         const offset = Number(file.photo_taken_offset_minutes)
         return Number.isFinite(offset) ? new Date(date.getTime() + offset * 60_000) : date
     }
     const formatTakenDate = file => {
         if (!file.photo_taken_at) return ''
         const date = photoDate(file)
-        return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(undefined, {
+        return !date ? '' : new Intl.DateTimeFormat(undefined, {
             day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit',
             timeZone: 'UTC',
         }).format(date)
@@ -295,14 +317,14 @@
     }
     const groupDate = file => {
         const date = photoDate(file)
-        if (Number.isNaN(date.getTime())) return 'Date unknown'
+        if (!date) return 'Date unknown'
         return new Intl.DateTimeFormat(undefined, {
             month: 'long', year: 'numeric', ...(file.photo_taken_at ? { timeZone: 'UTC' } : {}),
         }).format(date)
     }
     const monthKey = file => {
         const date = photoDate(file)
-        return Number.isNaN(date.getTime())
+        return !date
             ? '' : `${file.photo_taken_at ? date.getUTCFullYear() : date.getFullYear()}-${String(
                 (file.photo_taken_at ? date.getUTCMonth() : date.getMonth()) + 1,
             ).padStart(2, '0')}`
@@ -310,7 +332,7 @@
     const renderTimeline = files => {
         dateTimeline.replaceChildren()
         const dated = files.map(file => ({ file, date: photoDate(file) }))
-            .filter(item => !Number.isNaN(item.date.getTime()))
+            .filter(item => item.date && !Number.isNaN(item.date.getTime()))
         const months = state.months.length ? state.months
             : [...new Set(dated.map(item => monthKey(item.file)).filter(Boolean))]
                 .map(month_key => ({ month_key }))
@@ -394,7 +416,8 @@
         : state.months.reduce((total, item) => total + Number(item.photo_count || 0), 0)
     const updateUserLoadMore = () => {
         const offset = state.view === 'recent' ? state.recentOffset : state.offset
-        loadMore.hidden = offset >= matchingPhotoCount()
+        const total = state.view === 'recent' ? matchingPhotoCount() : state.libraryTotal || matchingPhotoCount()
+        loadMore.hidden = offset >= total
     }
     const appendMeta = (container, icon, label, value) => {
         if (!value) return
@@ -444,17 +467,30 @@
         }
         return false
     }
-    const videoPreviewObserver = new IntersectionObserver(entries => {
+    const imagePreviewObserver = new IntersectionObserver(entries => {
         for (const entry of entries) {
             if (!entry.isIntersecting) continue
             const preview = entry.target
-            videoPreviewObserver.unobserve(preview)
-            const url = preview.dataset.videoPoster
-            waitForMedia(url, () => preview.isConnected).then(ready => {
-                if (ready && preview.isConnected) preview.src = url
-            }).catch(() => { preview.alt = 'Video preview unavailable' })
+            imagePreviewObserver.unobserve(preview)
+            preview.src = preview.dataset.previewUrl
+            delete preview.dataset.previewUrl
         }
-    }, { rootMargin: '300px' })
+    }, { rootMargin: '450px 0px 450px 0px' })
+    const loadVideoPreview = preview => {
+        videoPreviewObserver.unobserve(preview)
+        const url = preview.dataset.videoPoster
+        return waitForMedia(url, () => preview.isConnected).then(ready => {
+            if (!ready || !preview.isConnected) return
+            preview.src = url
+            return preview.decode().catch(() => {})
+        }).catch(() => { preview.alt = 'Video preview unavailable' })
+    }
+    const videoPreviewObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue
+            loadVideoPreview(entry.target)
+        }
+    }, { rootMargin: '500px 0px 500px 0px' })
     let viewerRequest = 0
     const openPhoto = index => {
         state.photoIndex = index
@@ -708,16 +744,17 @@
         else root.after(loadMore, sentinel)
         loadMore.textContent = chronological ? 'Load older photos' : 'Load more'
         videoPreviewObserver.disconnect()
+        imagePreviewObserver.disconnect()
         if (state.view === 'trash') { renderTrash(); return }
         root.setAttribute('aria-busy', 'false')
         page.setAttribute('aria-busy', 'false')
         root.replaceChildren()
+        const dateValue = file => photoDate(file)?.getTime() ?? Number.NEGATIVE_INFINITY
         const filtered = state.files.filter(file => /^image\/(jpeg|png|gif|webp|avif|heic|heif)$/i.test(file.type)
             || /^video\/(mp4|webm|ogg|quicktime)$/i.test(file.type))
             .sort((a, b) => chronological
-                ? new Date(a.photo_taken_at || a.uploaded_at) - new Date(b.photo_taken_at || b.uploaded_at)
-                    || (a.id === b.id ? 0 : a.id < b.id ? -1 : 1)
-                : new Date(b.photo_taken_at || b.uploaded_at) - new Date(a.photo_taken_at || a.uploaded_at))
+                ? dateValue(a) - dateValue(b) || (a.id === b.id ? 0 : a.id < b.id ? -1 : 1)
+                : dateValue(b) - dateValue(a))
         state.photos = filtered
         renderTimeline(filtered)
         if (!filtered.length) {
@@ -739,7 +776,6 @@
             if (groups.at(-1)?.[0] !== key) groups.push([key, []])
             groups.at(-1)[1].push(file)
         }
-        let firstImage = true
         for (const [key, files] of groups) {
             const [dateLabel, placeLabel] = key.split('\u0000')
             const section = document.createElement('section')
@@ -771,16 +807,18 @@
                 if (isVideo) {
                     preview.dataset.videoPoster = fileUrl(file.id, true)
                     videoPreviewObserver.observe(preview)
-                } else preview.src = fileUrl(file.id, true)
+                } else {
+                    preview.dataset.previewUrl = fileUrl(file.id, true)
+                    imagePreviewObserver.observe(preview)
+                }
                 preview.decoding = 'async'
-                preview.loading = firstImage ? 'eager' : 'lazy'
+                preview.loading = 'lazy'
+                preview.alt = ''
                 if (isVideo) {
                     preview.muted = true
                     preview.playsInline = true
                     preview.preload = 'metadata'
-                    preview.setAttribute('aria-label', file.name)
-                } else preview.alt = file.name
-                firstImage = false
+                }
                 open.append(preview)
                 const photoIndex = state.photos.indexOf(file)
                 open.addEventListener('click', () => {
@@ -886,6 +924,78 @@
             const replacement = root.querySelector(`[data-file-id="${CSS.escape(anchorId)}"]`)
             if (replacement) window.scrollBy({ top: replacement.getBoundingClientRect().top - anchorTop, behavior: 'instant' })
         }
+    }
+
+    async function prepareOldestPhotos() {
+        if (isPublic || !window.cdnAuthUser || !['library', 'favorites', 'images', 'videos'].includes(state.view)) return
+        if (oldestPreparation) return oldestPreparation
+        oldestPreparation = (async () => {
+            while (state.offset < state.libraryTotal && ['library', 'favorites', 'images', 'videos'].includes(state.view)) {
+                const request = state.searchRequest
+                const next = await api(libraryMetadataUrl(state.offset))
+                if (request !== state.searchRequest || !next.items?.length) break
+                state.offset += next.items.length
+                state.libraryTotal = next.total
+                state.allFiles.push(...next.items)
+                state.files = state.allFiles
+                updateUserLoadMore()
+                renderFiles({ preservePosition: true })
+            }
+            await preloadDirectionalPreviews('up', true)
+        })().finally(() => { oldestPreparation = null })
+        return oldestPreparation
+    }
+
+    async function jumpToOldestPhoto() {
+        if (scrollToTop) scrollToTop.disabled = true
+        try {
+            await prepareOldestPhotos()
+            const firstPhoto = root?.querySelector('.photo-card')
+            if (firstPhoto) {
+                const headerHeight = header?.getBoundingClientRect().height || 0
+                const top = firstPhoto.getBoundingClientRect().top + window.scrollY - headerHeight - 12
+                window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+            }
+        } catch {
+            const firstPhoto = root?.querySelector('.photo-card')
+            if (firstPhoto) {
+                const headerHeight = header?.getBoundingClientRect().height || 0
+                const top = firstPhoto.getBoundingClientRect().top + window.scrollY - headerHeight - 12
+                window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+            }
+        } finally {
+            if (scrollToTop) scrollToTop.disabled = false
+        }
+    }
+
+    function preloadDirectionalPreviews(direction, oldestOnly = false) {
+        if (!root) return Promise.resolve()
+        const candidates = [...root.querySelectorAll('img[data-preview-url], img[data-video-poster]')]
+            .map(preview => {
+                const rect = preview.getBoundingClientRect()
+                const inDirection = direction === 'up'
+                    ? rect.bottom > -1000 && rect.top < window.innerHeight + 100
+                    : rect.top < window.innerHeight + 1000 && rect.bottom > -100
+                return { preview, rect, inDirection }
+            })
+            .filter(item => oldestOnly || item.inDirection)
+            .sort((a, b) => {
+                if (oldestOnly) return a.rect.top - b.rect.top
+                const distance = rect => direction === 'up'
+                    ? Math.max(0, -rect.bottom) : Math.max(0, rect.top - window.innerHeight)
+                return distance(a.rect) - distance(b.rect)
+            })
+            .slice(0, oldestOnly ? 16 : 4)
+        const pending = []
+        for (const { preview } of candidates) {
+            if (preview.dataset.previewUrl) {
+                imagePreviewObserver.unobserve(preview)
+                preview.src = preview.dataset.previewUrl
+                delete preview.dataset.previewUrl
+                pending.push(preview.decode().catch(() => {}))
+            } else if (preview.dataset.videoPoster) pending.push(loadVideoPreview(preview))
+        }
+        return Promise.all(pending)
     }
 
     function renderTrash() {
@@ -1077,14 +1187,15 @@
                 state.selected.clear()
                 title.textContent = 'Library'
                 manageButton.hidden = true
-                const [files, months] = await Promise.all([
-                    api(withFilters(`/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}?limit=100&offset=0`)),
+                const [metadata, months] = await Promise.all([
+                    api(libraryMetadataUrl(0)),
                     api(withSearch(`/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}/timeline`)),
                 ])
-                state.allFiles = files
-                state.files = files
+                state.allFiles = metadata.items
+                state.files = metadata.items
                 state.months = months
-                state.offset = files.length
+                state.offset = metadata.items.length
+                state.libraryTotal = metadata.total
                 updateUserLoadMore()
                 renderFiles()
             }
@@ -1213,6 +1324,7 @@
         state.selecting = false
         state.activeAlbum = null
         state.selected.clear()
+        state.libraryTotal = 0
         const viewTitles = {
             library: 'Library', recent: 'Recent', favorites: 'Favorites', images: 'Images', videos: 'Videos', trash: 'Trash',
         }
@@ -1228,19 +1340,22 @@
         try {
             if (state.view === 'trash') { await searchLibrary(state.search); return }
             const recent = state.view === 'recent'
-            const sort = recent ? 'sort=uploaded&' : ''
-            const filesUrl = `/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}?${sort}limit=100&offset=0`
-            const [files, months] = await Promise.all([
-                api(withFilters(filesUrl)),
+            const filesRequest = recent
+                ? api(withFilters(`/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}?sort=uploaded&limit=100&offset=0`))
+                : api(libraryMetadataUrl(0))
+            const [filesResult, months] = await Promise.all([
+                filesRequest,
                 api(withSearch(`/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}/timeline`)),
             ])
             if (request !== state.searchRequest) return
+            const files = recent ? filesResult : filesResult.items
             if (recent) {
                 state.recentFiles = files
                 state.recentOffset = files.length
             } else {
                 state.allFiles = files
                 state.offset = files.length
+                state.libraryTotal = filesResult.total
             }
             state.months = months
             state.files = files
@@ -1305,14 +1420,15 @@
                 state.months = months
                 updateUserLoadMore()
             } else {
-                const [files, months] = await Promise.all([
-                    api(withFilters(`/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}?limit=100&offset=0`)),
+                const [metadata, months] = await Promise.all([
+                    api(libraryMetadataUrl(0)),
                     api(withSearch(`/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}/timeline`)),
                 ])
                 if (request !== state.searchRequest) return
-                state.allFiles = files
-                state.files = files
-                state.offset = files.length
+                state.allFiles = metadata.items
+                state.files = metadata.items
+                state.offset = metadata.items.length
+                state.libraryTotal = metadata.total
                 state.months = months
                 updateUserLoadMore()
             }
@@ -1403,13 +1519,14 @@
         }
         loadMore.disabled = true
         try {
-            const url = `/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}?limit=100&offset=${state.offset}`
-            const next = await api(withFilters(url))
+            const next = await api(libraryMetadataUrl(state.offset))
             if (request !== state.searchRequest) return
-            state.offset += next.length
-            state.allFiles.push(...next)
+            if (!next.items.length) return
+            state.offset += next.items.length
+            state.libraryTotal = next.total
+            state.allFiles.push(...next.items)
             state.files = state.allFiles
-            if (!oldestFirst()) updateUserLoadMore()
+            updateUserLoadMore()
             renderFiles({ preservePosition: true })
         } finally { loadMore.disabled = false }
     }
@@ -1430,16 +1547,17 @@
             if (!auth?.id) return location.replace('/login?returnTo=%2Fgallery')
             window.cdnAuthUser = auth
             const request = state.searchRequest
-            const [, files, months] = await Promise.all([
+            const [, metadata, months] = await Promise.all([
                 loadAlbums(),
-                api(withFilters(`/api/files/user/${encodeURIComponent(auth.id)}?limit=100&offset=0`)),
+                api(libraryMetadataUrl(0)),
                 api(`/api/files/user/${encodeURIComponent(auth.id)}/timeline`),
             ])
             if (request !== state.searchRequest) return
-            state.allFiles = files
-            state.files = files
+            state.allFiles = metadata.items
+            state.files = metadata.items
             state.months = months
-            state.offset = files.length
+            state.offset = metadata.items.length
+            state.libraryTotal = metadata.total
             updateUserLoadMore()
             renderFiles({ newest: true })
         }).catch(error => showError(error.message || 'The photo library could not be loaded.'))
