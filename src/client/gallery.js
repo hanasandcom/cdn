@@ -14,7 +14,8 @@
     }
 
     const root = document.querySelector('#files')
-    const title = document.querySelector('#view-title')
+    const title = document.querySelector('.gallery-page > header .hanasand-header__links a[href="/gallery"]')
+        || document.querySelector('#view-title')
     const dateTimeline = document.querySelector('#date-timeline')
     const monthLabel = document.querySelector('#current-month')
     const loadMore = document.querySelector('#load-more')
@@ -30,6 +31,11 @@
     const dialog = document.querySelector('#album-form')
     const searchInput = document.querySelector('#photo-search')
     const densitySelect = document.querySelector('#grid-density')
+    const densityToggle = document.querySelector('#grid-density-toggle')
+    const densityMenu = document.querySelector('#grid-density-menu')
+    const densityOptions = [...(densityMenu?.querySelectorAll('[data-density]') || [])]
+    const densityControl = document.querySelector('.grid-density-control')
+    const scrollControls = document.querySelector('#gallery-scroll-controls')
     const selectionActions = document.querySelector('#selection-actions')
     const selectionToggle = document.querySelector('#toggle-selection')
     const trashSelected = document.querySelector('#trash-selected')
@@ -45,6 +51,8 @@
         const density = ['1', '3', '5'].includes(value) ? value : '3'
         root?.style.setProperty('--photo-columns', density)
         if (densitySelect) densitySelect.value = density
+        densityToggle?.setAttribute('aria-label', `Images per row: ${density}`)
+        densityOptions.forEach(option => option.setAttribute('aria-checked', String(option.dataset.density === density)))
         try { localStorage.setItem('cdn-gallery-density', density) } catch { /* Storage may be disabled. */ }
     }
     const compactLibrary = window.matchMedia('(max-width: 80rem), (hover: none) and (pointer: coarse)').matches
@@ -52,6 +60,55 @@
     try { setGridDensity(localStorage.getItem('cdn-gallery-density') || defaultDensity) } catch { setGridDensity(defaultDensity) }
     densitySelect?.addEventListener('change', () => setGridDensity(densitySelect.value))
     if (densitySelect && window.matchMedia('(max-width: 48rem)').matches) setGridDensity('3')
+    const closeDensityMenu = restoreFocus => {
+        if (!densityMenu || densityMenu.hidden) return
+        densityMenu.hidden = true
+        densityToggle?.setAttribute('aria-expanded', 'false')
+        if (restoreFocus) densityToggle?.focus()
+    }
+    densityToggle?.addEventListener('click', () => {
+        if (!densityMenu) return
+        const opening = densityMenu.hidden
+        densityMenu.hidden = !opening
+        densityToggle.setAttribute('aria-expanded', String(opening))
+        if (opening) (densityOptions.find(option => option.getAttribute('aria-checked') === 'true') || densityOptions[0])?.focus()
+    })
+    densityMenu?.addEventListener('click', event => {
+        const option = event.target.closest('[data-density]')
+        if (!option) return
+        setGridDensity(option.dataset.density)
+        closeDensityMenu(true)
+    })
+    densityMenu?.addEventListener('keydown', event => {
+        const index = densityOptions.indexOf(document.activeElement)
+        if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+            event.preventDefault()
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? densityOptions.length - 1
+                : (index + (event.key === 'ArrowDown' ? 1 : -1) + densityOptions.length) % densityOptions.length
+            densityOptions[next]?.focus()
+        } else if (event.key === 'Escape') {
+            event.preventDefault()
+            closeDensityMenu(true)
+        } else if (event.key === 'Tab') closeDensityMenu(false)
+    })
+    document.addEventListener('pointerdown', event => {
+        if (!densityMenu?.hidden && !densityControl?.contains(event.target)) closeDensityMenu(false)
+    })
+    window.addEventListener('resize', () => closeDensityMenu(false))
+    document.addEventListener('scroll', () => closeDensityMenu(false), true)
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeDensityMenu(false)
+    })
+    const updateScrollControls = () => {
+        if (scrollControls) scrollControls.hidden = window.scrollY < 480
+    }
+    window.addEventListener('scroll', updateScrollControls, { passive: true })
+    document.querySelector('#scroll-to-top')?.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }))
+    document.querySelector('#scroll-to-bottom')?.addEventListener('click', () => window.scrollTo({
+        top: document.scrollingElement?.scrollHeight || document.documentElement.scrollHeight,
+        behavior: 'smooth',
+    }))
+    updateScrollControls()
     const setSidebarOpen = open => {
         if (!librarySidebar) return
         const phone = window.matchMedia('(max-width: 48rem)').matches

@@ -178,6 +178,21 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 .file-info p { margin: .25rem 0; }
 .muted { color: #999; }
 .gallery-page [hidden] { display: none !important; }
+.gallery-scroll-controls {
+    position: fixed; z-index: 6; right: 1rem; bottom: 1rem; display: flex; gap: .45rem;
+}
+.gallery-scroll-button {
+    display: grid; width: 2.5rem; height: 2.5rem; place-items: center; padding: 0;
+    border: 1px solid #484848; border-radius: 50%; background: #171717e8; color: #e2e2e2;
+    box-shadow: 0 .25rem .8rem #0007; backdrop-filter: blur(8px);
+}
+.gallery-scroll-button:hover { border-color: #777; background: #292929; }
+.gallery-scroll-button svg {
+    width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8;
+    stroke-linecap: round; stroke-linejoin: round;
+}
+:root[data-theme="light"] .gallery-scroll-button { border-color: #c7cbd0; background: #fffffff0; color: #30343a; }
+:root[data-theme="light"] .gallery-scroll-button:hover { background: #e9edf2; }
 .photo-viewer {
     width: min(96vw, 90rem); max-width: none; height: min(92dvh, 60rem); max-height: none;
     padding: 0; border: 1px solid #383838; border-radius: 1rem; background: #101010; color: #f6f6f3;
@@ -212,6 +227,12 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 .gallery-page > header .hanasand-header__actions { width: auto; flex: 0 0 auto; margin-left: auto; }
 .gallery-page > header .cdn-header-actions { width: auto; justify-content: flex-end; margin-left: auto; }
 .gallery-page > header .account-actions { margin-left: 0; }
+.gallery-page > header .hanasand-header__links {
+    display: flex; flex: 0 1 auto; justify-content: flex-start; overflow: hidden; margin-left: 0;
+}
+.gallery-page > header .hanasand-header__links a[href="/gallery"] {
+    overflow: hidden; color: #bdbdbd; font-size: 1rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap;
+}
 #library-menu-toggle {
     display: inline-flex; min-width: 2.5rem; min-height: 2.5rem; align-items: center; justify-content: center;
     border: 1px solid #383838;
@@ -346,15 +367,26 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
     background: linear-gradient(to bottom, #f4f5f7 0%, #f4f5f7f5 65%, #f4f5f7b3 85%, #f4f5f700 100%);
 }
 .library-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.15rem; }
-.library-toolbar h2 { margin: 0; font-size: 1.35rem; }
 .library-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .library-actions input { width: min(15rem, 35vw); min-height: 2.4rem; padding: .5rem .7rem; font-size: .82rem; }
 .date-timeline { display: none; }
-#current-month { margin: 0; color: #eee; font-size: 1.2rem; font-weight: 650; text-transform: capitalize; }
-.timeline-rail { position: fixed; z-index: 6; top: 50%; right: .45rem; transform: translateY(-50%); display: grid; gap: .32rem; padding: .55rem .25rem; border-radius: 999px; opacity: .2; transition: opacity .18s, background .18s; }
+#current-month {
+    flex: 0 0 auto; margin: 0; color: #777; font-size: 1.05rem; font-weight: 600; text-transform: capitalize;
+}
+.timeline-rail {
+    position: fixed; z-index: 6; top: 50%; right: .45rem; transform: translateY(-50%);
+    display: grid; gap: .32rem; padding: .55rem .25rem; border-radius: 999px;
+    opacity: .2; transition: opacity .18s, background .18s;
+}
 .timeline-rail:hover, .timeline-rail:focus-within { opacity: 1; background: #101010c9; backdrop-filter: blur(8px); }
-.timeline-tick { justify-self: end; width: .48rem; height: .2rem; padding: 0; border: 0; border-radius: 2px; background: #999; transition: width .15s; }
+.timeline-tick {
+    justify-self: end; width: .48rem; height: .2rem; padding: 0; border: 0;
+    border-radius: 2px; background: #999; transition: width .15s;
+}
 .timeline-tick:hover, .timeline-tick:focus-visible, .timeline-tick.is-current { width: 1.1rem; background: #f6f6f3; outline: none; }
+:root[data-theme="light"] .gallery-page > header .hanasand-header__links a[href="/gallery"] { color: #626970; }
+:root[data-theme="light"] #current-month { color: #72777d; }
+:root[data-theme="light"] .timeline-rail:hover, :root[data-theme="light"] .timeline-rail:focus-within { background: #ffffffd9; }
 .date-range { margin: 0; color: #eee; font-size: 1.2rem; font-weight: 650; }
 .timeline-months { display: flex; gap: .35rem; overflow-x: auto; padding: .1rem 0 .35rem; }
 .timeline-months button {
@@ -372,16 +404,43 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
     line-height: 1.2; color-scheme: dark;
 }
 .grid-density-control {
-    display: inline-flex; height: 2.4rem; min-width: 2.4rem; align-items: center;
-    justify-content: center; border: 1px solid #383838; border-radius: .55rem;
-    background: #191919; color: #eee; position: relative;
+    position: relative; display: inline-flex; flex: 0 0 2.4rem; height: 2.4rem; min-width: 2.4rem;
+    align-items: center; justify-content: center; border: 1px solid #383838; border-radius: .55rem;
+    background: #191919; color: #eee;
 }
-.grid-density-control svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.8; }
-.grid-density-control select {
-    position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%;
-    border: 0; opacity: 0; padding: 0; cursor: pointer;
+.grid-density-trigger {
+    display: grid; width: 100%; height: 100%; place-items: center; padding: .4rem;
+    border: 0; background: transparent; color: inherit;
+}
+.library-actions button.grid-density-trigger {
+    min-height: 0; padding: .4rem; border: 0; border-radius: .45rem; background: transparent; color: inherit;
+}
+.grid-density-trigger:focus-visible { outline: none; }
+.grid-density-trigger svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.grid-density-menu {
+    position: absolute; z-index: 12; top: calc(100% + .4rem); left: 0; display: grid; min-width: 9rem;
+    gap: .15rem; padding: .35rem; border: 1px solid #383838; border-radius: .7rem;
+    background: #171717; box-shadow: 0 .65rem 1.5rem #0009;
+}
+.grid-density-menu button.grid-density-option {
+    justify-content: flex-start; width: 100%; min-height: 2.4rem; border: 0; background: transparent;
+    color: #bbb; text-align: left;
+}
+.grid-density-menu button.grid-density-option:hover,
+.grid-density-menu button.grid-density-option:focus-visible,
+.grid-density-menu button.grid-density-option[aria-checked="true"] { background: #303030; color: #fff; }
+.grid-density-state {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    border: 0; padding: 0;
 }
 .grid-density-control:focus-within { outline: 2px solid #999; outline-offset: 2px; }
+:root[data-theme="light"] .grid-density-control { border-color: #c7cbd0; background: #fff; color: #30343a; }
+:root[data-theme="light"] .grid-density-menu { border-color: #d0d3d7; background: #fff; box-shadow: 0 .65rem 1.5rem #0002; }
+:root[data-theme="light"] .grid-density-menu button.grid-density-option { background: transparent; color: #50565d; }
+:root[data-theme="light"] .grid-density-menu button.grid-density-option:hover,
+:root[data-theme="light"] .grid-density-menu button.grid-density-option:focus-visible,
+:root[data-theme="light"] .grid-density-menu button.grid-density-option[aria-checked="true"] { background: #e9edf2; color: #191a1c; }
+:root[data-theme="light"] .library-actions button.grid-density-trigger { border: 0; background: transparent; color: inherit; }
 .library-actions button:disabled { opacity: .5; }
 .selection-actions { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .photo-group { margin: 1.25rem 0 2rem; }
@@ -482,7 +541,10 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
     main.login-page { padding: 1rem; }
     main.login-page header { align-items: flex-start; flex-direction: column; gap: .5rem; }
     main.login-page header nav { align-self: flex-end; }
-    .gallery-page > header { min-height: 3rem; padding: .5rem .8rem; }
+    .gallery-page > header { min-height: 3rem; padding: .5rem .8rem; flex-wrap: nowrap; gap: .45rem; }
+    .gallery-page > header .hanasand-header__links { order: 0; width: auto; min-width: 0; padding: 0; }
+    .gallery-page > header .hanasand-header__actions { min-width: 0; gap: .3rem; }
+    .gallery-page > header .cdn-header-actions { gap: .25rem; }
     .photo-library-layout { position: relative; display: block; min-height: calc(100vh - 3rem); }
     .library-sidebar {
         display: none; position: fixed; z-index: 8; top: calc(var(--gallery-header-height, 3rem) + .35rem); left: .5rem;
@@ -499,15 +561,21 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
     .photo-grid { --photo-columns: 3 !important; }
     .timeline-rail { right: .1rem; gap: .2rem; }
     .library-controls::before { left: -.8rem; right: -.8rem; }
-    .library-toolbar { display: grid; align-items: start; gap: .6rem; margin-bottom: .75rem; }
-    .library-toolbar h2 { font-size: 1.2rem; }
-    .library-actions { display: grid; width: 100%; min-width: 0; grid-template-columns: auto minmax(0, 1fr); gap: .45rem; }
-    .library-actions input { grid-column: 1 / -1; width: 100%; min-width: 0; }
-    .selection-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
+    .library-toolbar { display: flex; align-items: center; gap: .45rem; margin-bottom: .75rem; }
+    #current-month { font-size: .92rem; }
+    .library-actions {
+        display: grid; flex: 1 1 auto; width: auto; min-width: 0;
+        grid-template-columns: 2.4rem auto minmax(0, 1fr); gap: .35rem;
+    }
+    .library-actions input { grid-column: 3; width: 100%; min-width: 0; padding: .45rem .55rem; font-size: .84rem; }
+    #toggle-selection { min-width: 4.5rem; padding: .4rem .5rem; }
+    .selection-actions { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
     .selection-actions select { min-width: 0; width: 100%; }
     .selection-actions button { min-width: 0; white-space: nowrap; }
     .selection-count { min-height: 2rem; }
     .photo-grid { gap: .55rem; }
+    .gallery-scroll-controls { right: max(.75rem, env(safe-area-inset-right)); bottom: max(.75rem, env(safe-area-inset-bottom)); }
+    .gallery-scroll-button { width: 2.75rem; height: 2.75rem; }
     .photo-viewer { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
     .viewer-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
     .viewer-info { max-height: 30dvh; border-top: 1px solid #383838; border-left: 0; padding: .75rem 1rem; }
@@ -583,7 +651,7 @@ function shell(title: string, body: string, options: {
     const actions = createElement('div', { className: 'cdn-header-actions' }, libraryToggle, galleryLink, uploadLink, accountActions)
     const sharedHeader = renderToStaticMarkup(createElement(Header, {
         brandHref: '/', brandLabel: 'Hanasand CDN', logoSrc: '/assets/hanasand-logo.png',
-        links: [], actions,
+        links: options.showLibraryToggle ? [{ href: '/gallery', label: 'Library' }] : [], actions,
         className: [
             'cdn-header',
             options.mainClass === 'gallery-page' ? 'cdn-header--gallery' : '',
@@ -720,19 +788,25 @@ aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar">
 </aside>
 <section class="library-content" aria-label="Photos">
 <div class="library-controls">
-<div class="library-toolbar">
-<div><h2 id="view-title">Library</h2><p id="current-month" aria-live="polite" hidden></p></div>
+<div class="library-toolbar"><p id="current-month" aria-live="polite" hidden></p>
 <div class="library-actions">
-<input id="photo-search" type="search" placeholder="Search photos" aria-label="Search photos" autocomplete="off">
-<label class="grid-density-control" title="Images per row">
+<div class="grid-density-control">
+<button id="grid-density-toggle" class="grid-density-trigger" type="button" aria-label="Images per row"
+aria-haspopup="menu" aria-expanded="false" aria-controls="grid-density-menu" title="Images per row">
 <svg viewBox="0 0 24 24" aria-hidden="true">
 <rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/>
-<rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>
-<select id="grid-density" aria-label="Images per row">
+<rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg></button>
+<div id="grid-density-menu" class="grid-density-menu" role="menu" aria-label="Images per row" hidden>
+<button class="grid-density-option" type="button" role="menuitemradio" data-density="1" aria-checked="false">1 per row</button>
+<button class="grid-density-option" type="button" role="menuitemradio" data-density="3" aria-checked="false">3 per row</button>
+<button class="grid-density-option" type="button" role="menuitemradio" data-density="5" aria-checked="false">5 per row</button>
+</div>
+<select id="grid-density" class="grid-density-state" aria-hidden="true" tabindex="-1">
 <option value="1">1 per row</option><option value="3">3 per row</option>
 <option value="5" selected>5 per row</option></select>
-</label>
+</div>
 <button id="toggle-selection" type="button" aria-pressed="false">Select</button>
+<input id="photo-search" type="search" placeholder="Search photos" aria-label="Search photos" autocomplete="off">
 <button id="trash-selected" type="button" hidden>Move to Trash</button>
 <button id="restore-selected" type="button" hidden>Restore</button>
 <button id="delete-selected" type="button" hidden>Delete permanently</button>
@@ -751,6 +825,12 @@ aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar">
 <div id="scroll-sentinel" aria-hidden="true"></div>
 <button id="load-more" type="button" hidden>Load more</button>
 </section></div>
+<div id="gallery-scroll-controls" class="gallery-scroll-controls" hidden>
+<button id="scroll-to-top" class="gallery-scroll-button" type="button" aria-label="Go to top" title="Go to top">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16V8m-4 4 4-4 4 4"/></svg></button>
+<button id="scroll-to-bottom" class="gallery-scroll-button" type="button" aria-label="Go to bottom" title="Go to bottom">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4 4 4 4-4"/></svg></button>
+</div>
 <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo viewer"><div class="viewer-layout">
 <div class="viewer-stage"><div class="viewer-toolbar"><span id="viewer-count" class="muted"></span>
 <button id="viewer-close" type="button" aria-label="Close photo">×</button></div>
