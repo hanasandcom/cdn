@@ -16,6 +16,7 @@
     const root = document.querySelector('#files')
     const title = document.querySelector('#view-title')
     const dateTimeline = document.querySelector('#date-timeline')
+    const monthLabel = document.querySelector('#current-month')
     const loadMore = document.querySelector('#load-more')
     const albumTarget = document.querySelector('#album-target')
     const addButton = document.querySelector('#add-to-album')
@@ -50,6 +51,7 @@
     const defaultDensity = compactLibrary ? '3' : '5'
     try { setGridDensity(localStorage.getItem('cdn-gallery-density') || defaultDensity) } catch { setGridDensity(defaultDensity) }
     densitySelect?.addEventListener('change', () => setGridDensity(densitySelect.value))
+    if (densitySelect && window.matchMedia('(max-width: 48rem)').matches) setGridDensity('3')
     const setSidebarOpen = open => {
         if (!librarySidebar) return
         const phone = window.matchMedia('(max-width: 48rem)').matches
@@ -229,65 +231,47 @@
         dateTimeline.replaceChildren()
         const dated = files.map(file => ({ file, date: photoDate(file) }))
             .filter(item => !Number.isNaN(item.date.getTime()))
-        const months = state.months.length
-            ? state.months
+        const months = state.months.length ? state.months
             : [...new Set(dated.map(item => monthKey(item.file)).filter(Boolean))]
-                .map(month_key => ({ month_key, photo_count: 0 }))
-        if (!dated.length && !months.length) {
-            dateTimeline.hidden = true
-            return
-        }
-        dated.sort((a, b) => new Date(a.file.photo_taken_at || a.file.uploaded_at)
-            - new Date(b.file.photo_taken_at || b.file.uploaded_at))
-        const formatRangeDate = item => new Intl.DateTimeFormat(undefined, {
-            day: 'numeric', month: 'short', year: 'numeric',
-            ...(item.file.photo_taken_at ? { timeZone: 'UTC' } : {}),
-        }).format(item.date)
-        const range = document.createElement('p')
-        range.className = 'date-range'
-        const first = dated[0]
-        const last = dated.at(-1)
-        if (months.length > 1) {
-            const monthDate = key => new Date(`${key}-01T00:00:00Z`)
-            const monthLabel = key => new Intl.DateTimeFormat(undefined, {
-                month: 'long', year: 'numeric', timeZone: 'UTC',
-            }).format(monthDate(key))
-            range.textContent = `${monthLabel(months.at(-1).month_key)} – ${monthLabel(months[0].month_key)}`
-        } else if (first && last) {
-            const parts = ({ file, date }) => file.photo_taken_at
-                ? [date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()]
-                : [date.getFullYear(), date.getMonth(), date.getDate()]
-            const sameDay = parts(first).every((part, index) => part === parts(last)[index])
-            range.textContent = sameDay
-                ? formatRangeDate(first) : `${formatRangeDate(first)} – ${formatRangeDate(last)}`
-        }
-        const places = [...new Set(files.map(locationLabel).filter(Boolean))]
-        if (places.length === 1) {
-            const place = document.createElement('p')
-            place.className = 'date-location'
-            place.textContent = `⌖ ${places[0]}`
-            dateTimeline.append(place)
-        }
+                .map(month_key => ({ month_key }))
+        if (!months.length) { dateTimeline.hidden = true; monthLabel.hidden = true; return }
         const navigation = document.createElement('nav')
-        navigation.className = 'timeline-months'
+        navigation.className = 'timeline-rail'
         navigation.setAttribute('aria-label', 'Jump to month')
-        for (const { month_key, photo_count } of months) {
-            const key = month_key
+        const labelFor = key => new Intl.DateTimeFormat(undefined, {
+            month: 'long', year: 'numeric', timeZone: 'UTC',
+        }).format(new Date(`${key}-01T00:00:00Z`))
+        for (const { month_key: key } of months) {
             const button = document.createElement('button')
-            button.type = 'button'
-            button.textContent = new Intl.DateTimeFormat(undefined, {
-                month: 'short', year: 'numeric', timeZone: 'UTC',
-            }).format(new Date(`${key}-01T00:00:00Z`)) + (photo_count ? ` · ${photo_count}` : '')
-            button.setAttribute('aria-pressed', state.month === key ? 'true' : 'false')
-            button.addEventListener('click', async () => {
-                state.month = state.month === key ? '' : key
-                await searchLibrary(state.search)
+            button.type = 'button'; button.className = 'timeline-tick'; button.title = labelFor(key)
+            button.setAttribute('aria-label', `Go to ${labelFor(key)}`); button.setAttribute('aria-current', 'false')
+            button.addEventListener('click', () => {
+                const target = [...root.querySelectorAll('.photo-group')].find(group => group.dataset.monthKey === key)
+                if (target) { state.month = ''; target.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+                else { state.month = key; searchLibrary(state.search) }
             })
             navigation.append(button)
         }
-        dateTimeline.prepend(range)
-        dateTimeline.append(navigation)
-        dateTimeline.hidden = false
+        dateTimeline.append(navigation); dateTimeline.hidden = false; monthLabel.hidden = false
+        const updateCurrentMonth = () => {
+            const groups = [...root.querySelectorAll('.photo-group[data-month-key]')]
+            const current = groups.find(group => group.getBoundingClientRect().bottom > 170) || groups.at(-1)
+            const key = current?.dataset.monthKey
+            if (!key) return
+            const date = new Date(`${key}-01T00:00:00Z`)
+            monthLabel.textContent = new Intl.DateTimeFormat(undefined, {
+                month: 'long', ...(date.getUTCFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }), timeZone: 'UTC',
+            }).format(date)
+            navigation.querySelectorAll('.timeline-tick').forEach((button, index) => {
+                const active = months[index]?.month_key === key
+                button.setAttribute('aria-current', active ? 'date' : 'false'); button.classList.toggle('is-current', active)
+            })
+        }
+        if (state.month) monthLabel.textContent = labelFor(state.month); else updateCurrentMonth()
+        if (renderTimeline.observer) renderTimeline.observer.disconnect()
+        renderTimeline.observer = new IntersectionObserver(updateCurrentMonth, { rootMargin: '-150px 0px -70% 0px', threshold: 0 })
+        for (const group of root.querySelectorAll('.photo-group[data-month-key]')) renderTimeline.observer.observe(group)
+        window.addEventListener('scroll', updateCurrentMonth, { passive: true })
     }
     const locationLabel = file => {
         const coordinates = file.latitude !== null && file.latitude !== undefined

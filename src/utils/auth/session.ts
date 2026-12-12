@@ -17,7 +17,18 @@ function readCookies(header: string | undefined) {
     return cookies
 }
 
-export async function getSessionDetails(req: FastifyRequest) {
+const sessionRequests = new WeakMap<FastifyRequest, ReturnType<typeof resolveSession>>()
+
+export function getSessionDetails(req: FastifyRequest) {
+    let pending = sessionRequests.get(req)
+    if (!pending) {
+        pending = resolveSession(req)
+        sessionRequests.set(req, pending)
+    }
+    return pending
+}
+
+async function resolveSession(req: FastifyRequest) {
     const cookies = readCookies(req.headers.cookie)
     const id = cookies.get('id') || ''
     const token = cookies.get('access_token') || ''

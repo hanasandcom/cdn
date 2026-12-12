@@ -75,7 +75,7 @@ input {
     border: 1px solid #383838; caret-color: #f6f6f3;
 }
 input:focus, input:focus-visible {
-    background-color: #080808; color: #f6f6f3; border-color: #707070;
+    background-color: #080808; color: #f6f6f3; border-color: #555; outline: none;
 }
 input::selection { background: #292929; color: #f6f6f3; }
 input:-webkit-autofill {
@@ -88,11 +88,10 @@ input:autofill {
 }
 button { border: 0; background: #f6f6f3; color: #111; font-weight: 600; cursor: pointer; }
 button:disabled { cursor: wait; opacity: .65; }
-button:focus-visible, a:focus-visible, input:focus-visible {
+button:focus-visible, a:focus-visible {
     outline: 2px solid #999;
     outline-offset: 3px;
 }
-input:focus-visible { outline-color: #707070; outline-offset: 2px; }
 .login-form { display: grid; gap: 1rem; }
 .login-form input { min-height: 3rem; border-radius: .55rem; padding: .75rem .85rem; font-size: 1rem; }
 .login-form button { width: 100%; min-height: 3rem; border-radius: .55rem; background: #f6f6f3; color: #111; font-size: .9rem; }
@@ -240,7 +239,7 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 .density-control:focus-within { outline: 2px solid #999; outline-offset: 2px; }
 .photo-library-layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 0; min-height: calc(100vh - 3.5rem); margin: 0; }
 .photo-library-layout.sidebar-collapsed { grid-template-columns: 4.25rem minmax(0, 1fr); }
-.photo-library-layout.sidebar-collapsed .library-sidebar { width: 4.25rem; padding: .85rem .45rem; overflow-x: hidden; }
+.photo-library-layout.sidebar-collapsed .library-sidebar { width: 4.25rem; padding: .85rem .45rem; overflow-x: visible; }
 .photo-library-layout.sidebar-collapsed .library-sidebar-header { justify-content: center; }
 .photo-library-layout.sidebar-collapsed .library-sidebar-header h2,
 .photo-library-layout.sidebar-collapsed .library-section h2,
@@ -278,7 +277,7 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 .album-nav[aria-current="page"] { border-radius: .6rem; background: #292929; color: #fff; }
 .library-nav .count, .album-nav .count { margin-left: auto; color: #999; font-size: .75rem; }
 .library-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.album-row { display: flex; align-items: center; min-width: 0; }
+.album-row { position: relative; display: flex; align-items: center; min-width: 0; }
 .album-row .album-nav { flex: 1; min-width: 0; font-size: .82rem; font-weight: 400; }
 .album-actions {
     flex: 0 0 2rem; width: 2rem; min-height: 2.5rem; padding: 0; border: 0;
@@ -308,6 +307,17 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 .album-status { margin: 0 0 1rem; font-size: .85rem; color: #bbb; }
 .album-status[role="alert"] { color: #ff9e9e; }
 .photo-library-layout.sidebar-collapsed .album-row { flex-direction: column; }
+
+.photo-library-layout.sidebar-collapsed .album-row:has(.album-actions:hover,
+    .album-actions:focus-visible, .album-actions[aria-expanded="true"]) { z-index: 10; }
+.photo-library-layout.sidebar-collapsed .album-actions {
+    position: absolute; z-index: 11; top: 50%; left: calc(100% - .2rem); transform: translateY(-50%);
+    width: 2.25rem; min-height: 2rem; border: 1px solid #383838; border-radius: 999px;
+    background: #191919; box-shadow: 0 3px 12px #0009;
+}
+.photo-library-layout.sidebar-collapsed .album-row:hover .album-actions,
+.photo-library-layout.sidebar-collapsed .album-row:focus-within .album-actions,
+.photo-library-layout.sidebar-collapsed .album-actions[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
 .photo-library-layout.sidebar-collapsed .album-actions { min-height: 1.5rem; flex-basis: auto; }
 @media (pointer: coarse) {
     .album-actions { min-width: 44px; min-height: 44px; }
@@ -339,7 +349,12 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 .library-toolbar h2 { margin: 0; font-size: 1.35rem; }
 .library-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .library-actions input { width: min(15rem, 35vw); min-height: 2.4rem; padding: .5rem .7rem; font-size: .82rem; }
-.date-timeline { display: grid; gap: .4rem; margin: .25rem 0 1rem; }
+.date-timeline { display: none; }
+#current-month { margin: 0; color: #eee; font-size: 1.2rem; font-weight: 650; text-transform: capitalize; }
+.timeline-rail { position: fixed; z-index: 6; top: 50%; right: .45rem; transform: translateY(-50%); display: grid; gap: .32rem; padding: .55rem .25rem; border-radius: 999px; opacity: .2; transition: opacity .18s, background .18s; }
+.timeline-rail:hover, .timeline-rail:focus-within { opacity: 1; background: #101010c9; backdrop-filter: blur(8px); }
+.timeline-tick { justify-self: end; width: .48rem; height: .2rem; padding: 0; border: 0; border-radius: 2px; background: #999; transition: width .15s; }
+.timeline-tick:hover, .timeline-tick:focus-visible, .timeline-tick.is-current { width: 1.1rem; background: #f6f6f3; outline: none; }
 .date-range { margin: 0; color: #eee; font-size: 1.2rem; font-weight: 650; }
 .timeline-months { display: flex; gap: .35rem; overflow-x: auto; padding: .1rem 0 .35rem; }
 .timeline-months button {
@@ -481,6 +496,8 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
     .library-sidebar-content { gap: .85rem; }
     .library-nav, .album-nav { padding: .5rem; }
     .library-content { padding: .85rem .8rem 2rem; }
+    .photo-grid { --photo-columns: 3 !important; }
+    .timeline-rail { right: .1rem; gap: .2rem; }
     .library-controls::before { left: -.8rem; right: -.8rem; }
     .library-toolbar { display: grid; align-items: start; gap: .6rem; margin-bottom: .75rem; }
     .library-toolbar h2 { font-size: 1.2rem; }
@@ -703,7 +720,9 @@ aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar">
 </aside>
 <section class="library-content" aria-label="Photos">
 <div class="library-controls">
-<div class="library-toolbar"><h2 id="view-title">Library</h2><div class="library-actions">
+<div class="library-toolbar">
+<div><h2 id="view-title">Library</h2><p id="current-month" aria-live="polite" hidden></p></div>
+<div class="library-actions">
 <input id="photo-search" type="search" placeholder="Search photos" aria-label="Search photos" autocomplete="off">
 <label class="grid-density-control" title="Images per row">
 <svg viewBox="0 0 24 24" aria-hidden="true">

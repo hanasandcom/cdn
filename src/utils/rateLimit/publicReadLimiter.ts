@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { getSessionUserId } from '#utils/auth/session.ts'
 import buildClientKey from './buildClientKey.ts'
 import classifyClient from './classifyClient.ts'
 import cleanExpiredCounters from './cleanExpiredCounters.ts'
@@ -21,6 +22,12 @@ export default function registerPublicReadRateLimiter(fastify: FastifyInstance) 
     fastify.addHook('onRequest', async (req, res) => {
         const routeGroup = getTargetRouteGroup(req.url)
         if (!routeGroup) {
+            return
+        }
+
+        // Gallery media requests can arrive in large bursts. Only a validated session
+        // bypasses the public lookup limiter; file authorization still runs normally.
+        if (req.method === 'GET' && routeGroup === '/api/files/' && await getSessionUserId(req)) {
             return
         }
 
