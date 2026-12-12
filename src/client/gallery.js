@@ -14,6 +14,24 @@
     }
 
     const root = document.querySelector('#files')
+    const skeletonStyles = document.createElement('style')
+    skeletonStyles.textContent = `
+        .photo-card::before {
+            position: absolute; z-index: 0; inset: 0;
+            background: linear-gradient(110deg, #191919 8%, #242424 18%, #191919 33%);
+            background-size: 200% 100%; content: ''; animation: photo-skeleton-shimmer 1.35s linear infinite;
+        }
+        @keyframes photo-skeleton-shimmer { to { background-position-x: -200%; } }
+        .photo-card.preview-loaded::before { display: none; }
+        .photo-card.preview-failed::before { animation: none; background: #191919; }
+        .photo-card .preview { position: relative; z-index: 1; opacity: 0; transition: opacity .18s ease, transform .18s ease; }
+        .photo-card.preview-loaded .preview { opacity: 1; }
+        :root[data-theme="light"] .photo-card::before {
+            background: linear-gradient(110deg, #e7e9ec 8%, #f4f5f7 18%, #e7e9ec 33%); background-size: 200% 100%;
+        }
+        @media (prefers-reduced-motion: reduce) { .photo-card::before { animation: none; } }
+    `
+    document.head.append(skeletonStyles)
     const title = document.querySelector('.gallery-page > header .hanasand-header__links a[href="/gallery"]')
         || document.querySelector('#view-title')
     const dateTimeline = document.querySelector('#date-timeline')
@@ -38,6 +56,7 @@
     const scrollControls = document.querySelector('#gallery-scroll-controls')
     const scrollToTop = document.querySelector('#scroll-to-top')
     const scrollToBottom = document.querySelector('#scroll-to-bottom')
+    let scrollIdleTimer = 0
     const selectionActions = document.querySelector('#selection-actions')
     const selectionToggle = document.querySelector('#toggle-selection')
     const trashSelected = document.querySelector('#trash-selected')
@@ -133,6 +152,8 @@
                 preloadDirectionalPreviews(galleryScrollDirection)
             }
         }
+        clearTimeout(scrollIdleTimer)
+        scrollIdleTimer = setTimeout(preloadViewportPreviews, 140)
         updateScrollControls()
     }, { passive: true })
     window.addEventListener('resize', updateScrollControls, { passive: true })
@@ -479,6 +500,7 @@
             if (!entry.isIntersecting) continue
             const preview = entry.target
             imagePreviewObserver.unobserve(preview)
+            preview.loading = 'eager'
             preview.src = preview.dataset.previewUrl
             delete preview.dataset.previewUrl
         }
@@ -813,6 +835,11 @@
                 const isVideo = /^video\/(mp4|webm|ogg|quicktime)$/i.test(file.type)
                 const preview = document.createElement('img')
                 preview.className = 'preview'
+                preview.addEventListener('load', () => card.classList.add('preview-loaded'), { once: true })
+                preview.addEventListener('error', () => {
+                    card.classList.add('preview-failed')
+                    preview.removeAttribute('src')
+                }, { once: true })
                 if (isVideo) {
                     preview.dataset.videoPoster = fileUrl(file.id, true)
                     videoPreviewObserver.observe(preview)
@@ -821,7 +848,7 @@
                     imagePreviewObserver.observe(preview)
                 }
                 preview.decoding = 'async'
-                preview.loading = 'lazy'
+                preview.loading = 'eager'
                 preview.alt = ''
                 if (isVideo) {
                     preview.muted = true
@@ -1000,7 +1027,7 @@
                     ? Math.max(0, -rect.bottom) : Math.max(0, rect.top - window.innerHeight)
                 return distance(a.rect) - distance(b.rect)
             })
-            .slice(0, oldestOnly ? 16 : 4)
+            .slice(0, oldestOnly ? 16 : 8)
         const pending = []
         for (const { preview } of candidates) {
             if (preview.dataset.previewUrl) {
@@ -1011,6 +1038,24 @@
             } else if (preview.dataset.videoPoster) pending.push(loadVideoPreview(preview))
         }
         return Promise.all(pending)
+    }
+
+    function preloadViewportPreviews() {
+        if (!root) return
+        const visible = [...root.querySelectorAll('img[data-preview-url], img[data-video-poster]')]
+            .map(preview => ({ preview, rect: preview.getBoundingClientRect() }))
+            .filter(({ rect }) => rect.bottom > 0 && rect.top < window.innerHeight)
+            .sort((a, b) => Math.abs(a.rect.top + a.rect.height / 2 - window.innerHeight / 2)
+                - Math.abs(b.rect.top + b.rect.height / 2 - window.innerHeight / 2))
+            .slice(0, 12)
+        for (const { preview } of visible) {
+            if (preview.dataset.previewUrl) {
+                imagePreviewObserver.unobserve(preview)
+                preview.loading = 'eager'
+                preview.src = preview.dataset.previewUrl
+                delete preview.dataset.previewUrl
+            } else if (preview.dataset.videoPoster) void loadVideoPreview(preview)
+        }
     }
 
     function renderTrash() {
