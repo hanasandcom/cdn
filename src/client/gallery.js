@@ -17,17 +17,17 @@
     const skeletonStyles = document.createElement('style')
     skeletonStyles.textContent = `
         .photo-card::before {
-            position: absolute; z-index: 0; inset: 0;
-            background: linear-gradient(110deg, #191919 8%, #242424 18%, #191919 33%);
-            background-size: 200% 100%; content: ''; animation: photo-skeleton-shimmer 1.35s linear infinite;
+            position: absolute; z-index: 0; inset: 0 auto 0 -100%; width: 100%;
+            background: linear-gradient(110deg, transparent, #ffffff05 35%, #ffffff0d 50%, #ffffff05 65%, transparent);
+            content: ''; animation: photo-skeleton-shimmer 1.5s ease-in-out infinite;
         }
-        @keyframes photo-skeleton-shimmer { to { background-position-x: -200%; } }
+        @keyframes photo-skeleton-shimmer { to { transform: translateX(200%); } }
         .photo-card.preview-loaded::before { display: none; }
         .photo-card.preview-failed::before { animation: none; background: #191919; }
         .photo-card .preview { position: relative; z-index: 1; opacity: 0; transition: opacity .18s ease, transform .18s ease; }
         .photo-card.preview-loaded .preview { opacity: 1; }
         :root[data-theme="light"] .photo-card::before {
-            background: linear-gradient(110deg, #e7e9ec 8%, #f4f5f7 18%, #e7e9ec 33%); background-size: 200% 100%;
+            background: linear-gradient(110deg, transparent, #00000005 35%, #0000000b 50%, #00000005 65%, transparent);
         }
         @media (prefers-reduced-motion: reduce) { .photo-card::before { animation: none; } }
     `
