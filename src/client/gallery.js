@@ -17,17 +17,21 @@
     const skeletonStyles = document.createElement('style')
     skeletonStyles.textContent = `
         .photo-card::before {
-            position: absolute; z-index: 0; inset: 0 auto 0 -100%; width: 100%;
-            background: linear-gradient(110deg, transparent, #ffffff05 35%, #ffffff0d 50%, #ffffff05 65%, transparent);
-            content: ''; animation: photo-skeleton-shimmer 1.5s ease-in-out infinite;
+            position: absolute; z-index: 0; inset: 0;
+            background: linear-gradient(110deg, #191919 32%, #1d1d1d 44%, #262626 50%, #1d1d1d 56%, #191919 68%);
+            background-size: 300% 100%; content: ''; animation: photo-skeleton-shimmer 2s ease-in-out infinite;
         }
-        @keyframes photo-skeleton-shimmer { to { transform: translateX(200%); } }
+        @keyframes photo-skeleton-shimmer {
+            from { background-position: 100% 0; }
+            to { background-position: 0 0; }
+        }
         .photo-card.preview-loaded::before { display: none; }
         .photo-card.preview-failed::before { animation: none; background: #191919; }
         .photo-card .preview { position: relative; z-index: 1; opacity: 0; transition: opacity .18s ease, transform .18s ease; }
         .photo-card.preview-loaded .preview { opacity: 1; }
         :root[data-theme="light"] .photo-card::before {
-            background: linear-gradient(110deg, transparent, #00000005 35%, #0000000b 50%, #00000005 65%, transparent);
+            background: linear-gradient(110deg, #e7e9ec 32%, #e3e5e8 44%, #dfe1e4 50%, #e3e5e8 56%, #e7e9ec 68%);
+            background-size: 300% 100%;
         }
         @media (prefers-reduced-motion: reduce) { .photo-card::before { animation: none; } }
     `
@@ -848,7 +852,7 @@
                     imagePreviewObserver.observe(preview)
                 }
                 preview.decoding = 'async'
-                preview.loading = 'eager'
+                preview.loading = 'lazy'
                 preview.alt = ''
                 if (isVideo) {
                     preview.muted = true
