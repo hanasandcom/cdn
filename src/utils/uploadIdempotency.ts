@@ -6,7 +6,13 @@ export function isUploadKey(value: unknown): value is string {
     return typeof value === 'string' && UUID.test(value)
 }
 
-export async function findUploadedKey(owner: string, uploadKey: string) {
+export async function findUploadedKey(owner: string, uploadKey: string, restorePrivate = false) {
+    if (restorePrivate) {
+        const result = await pool.query<{ id: string, name: string }>(
+            'UPDATE files SET restore_private=TRUE WHERE owner=$1 AND upload_key=$2 RETURNING id,name', [owner, uploadKey],
+        )
+        return result.rows[0]
+    }
     const result = await pool.query<{ id: string, name: string }>(
         'SELECT id,name FROM files WHERE owner=$1 AND upload_key=$2', [owner, uploadKey],
     )
