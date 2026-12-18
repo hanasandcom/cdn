@@ -42,7 +42,7 @@ export default async function postFile(req: FastifyRequest<{ Headers: UploadHead
         if ((fields.path?.length || 0) > 180 || /[\r\n\0]/.test(fields.path || '')) {
             return res.status(400).send({ error: 'Invalid file path.' })
         }
-        if (fields.restorePrivate && !['true', 'false'].includes(fields.restorePrivate)) {
+        if (fields.restorePrivate !== undefined && !['true', 'false'].includes(fields.restorePrivate)) {
             return res.status(400).send({ error: 'Invalid privacy setting.' })
         }
         const restorePrivate = fields.restorePrivate === 'true'
