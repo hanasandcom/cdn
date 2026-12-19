@@ -34,7 +34,7 @@ beforeAll(async () => {
     )`)
     await pool.query('CREATE UNIQUE INDEX idx_test_files_owner_upload_key ON files(owner,upload_key) WHERE upload_key IS NOT NULL')
     await pool.query(`CREATE TABLE file_storage_quotas(
-        owner TEXT PRIMARY KEY,limit_bytes BIGINT NOT NULL CHECK (limit_bytes > 0),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        owner TEXT PRIMARY KEY,extra_bytes BIGINT NOT NULL DEFAULT 0 CHECK (extra_bytes >= 0),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`)
     await pool.query(`CREATE TABLE photo_albums(
         id TEXT PRIMARY KEY,owner TEXT NOT NULL,name TEXT NOT NULL,public_token TEXT UNIQUE,
@@ -178,10 +178,10 @@ test('storage pressure warns before capacity and blocks writes at the limit', as
 })
 test('per-owner storage quota overrides the default without changing it globally', async () => {
     expect(defaultOwnerStorageLimit).toBe(5 * 1024 ** 3)
-    await pool.query('INSERT INTO file_storage_quotas(owner,limit_bytes) VALUES ($1,$2)', ['quota-test-owner', 12])
+    await pool.query('INSERT INTO file_storage_quotas(owner,extra_bytes) VALUES ($1,$2)', ['quota-test-owner', 7])
     const save = async (client: import('pg').PoolClient, key: string) => client.query(
         'INSERT INTO files(id,name,data,path,type,owner,storage_key,storage_size) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-        ['quota-test-file', 'quota-test', Buffer.alloc(0), key, 'application/octet-stream', 'quota-test-owner', key, 11],
+        ['quota-test-file', 'quota-test', Buffer.alloc(0), key, 'application/octet-stream', 'quota-test-owner', key, defaultOwnerStorageLimit + 6],
     )
     await persistFile('quota-test-owner', Buffer.from('12345678901'), save)
     await expect(persistFile('quota-test-owner', Buffer.from('123'), async () => {}))

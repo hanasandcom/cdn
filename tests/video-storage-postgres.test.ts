@@ -25,6 +25,7 @@ const directory = await mkdtemp(join(tmpdir(), 'cdn-video-postgres-'))
 process.env.CDN_STORAGE_DIR = directory
 process.env.CDN_MIN_FREE_BYTES = '1'
 process.env.CDN_STORAGE_LIMIT_BYTES = String(1024 * 1024)
+process.env.CDN_USER_STORAGE_LIMIT_BYTES = '64'
 // Only replace pool construction: every query/transaction executes on real PostgreSQL.
 mock.module('../src/utils/db/pool.ts', () => ({ default: pool }))
 const { storeVideoDerivative } = await import('../src/utils/fileStorage.ts')
@@ -59,13 +60,17 @@ beforeAll(async () => {
     created = true
     await control.query(`SET search_path TO ${schema}`)
     await control.query(`CREATE TABLE files (
-        id TEXT PRIMARY KEY, data BYTEA NOT NULL, storage_key TEXT, storage_size BIGINT,
+        id TEXT PRIMARY KEY, data BYTEA NOT NULL, storage_key TEXT, storage_size BIGINT, owner TEXT,
         thumbnail_storage_key TEXT, thumbnail_size BIGINT, thumbnail_processed BOOLEAN DEFAULT FALSE,
         playback_storage_key TEXT, playback_size BIGINT, deleted_at TIMESTAMPTZ, purge_started_at TIMESTAMPTZ
+    )`)
+    await control.query(`CREATE TABLE file_storage_quotas (
+        owner TEXT PRIMARY KEY, extra_bytes BIGINT NOT NULL DEFAULT 0 CHECK (extra_bytes >= 0)
     )`)
 })
 beforeEach(async () => {
     await control.query('DELETE FROM files')
+    await control.query('DELETE FROM file_storage_quotas')
     for (const name of await readdir(directory)) await rm(join(directory, name), { force: true })
     originalKey = randomUUID()
     await writeFile(join(directory, originalKey), originalBytes)
@@ -97,6 +102,28 @@ test('real transactions attach both derivatives and preserve the original', asyn
         expect(await storeVideoDerivative('fixture', originalKey, variant, duplicate)).toBe(false)
         expect(await readFile(duplicate, 'utf8')).toBe('synthetic-derivative')
     }
+})
+
+test('legacy database originals count against the service-wide limit before attaching variants', async () => {
+    await control.query('UPDATE files SET storage_key=NULL,storage_size=NULL,data=$2 WHERE id=$1',
+        ['fixture', Buffer.alloc(1024 * 1024)])
+    const path = await temporary()
+    await expect(storeVideoDerivative('fixture', null, 'playback', path))
+        .rejects.toMatchObject({ statusCode: 507 })
+    expect((await control.query('SELECT octet_length(data),playback_storage_key FROM files WHERE id=$1', ['fixture'])).rows[0])
+        .toEqual({ octet_length: 1048576, playback_storage_key: null })
+    expect((await readdir(directory)).sort()).toEqual([originalKey, path.split('/').at(-1)].sort())
+})
+
+test('generated variants count against the owner base plus additive extra', async () => {
+    await control.query('UPDATE files SET owner=$2,storage_size=64 WHERE id=$1', ['fixture', 'limited-owner'])
+    await control.query('INSERT INTO file_storage_quotas(owner,extra_bytes) VALUES ($1,0)', ['limited-owner'])
+    const path = await temporary()
+    await expect(storeVideoDerivative('fixture', originalKey, 'playback', path))
+        .rejects.toMatchObject({ statusCode: 507 })
+    expect((await control.query('SELECT playback_storage_key FROM files WHERE id=$1', ['fixture'])).rows[0])
+        .toEqual({ playback_storage_key: null })
+    expect((await readdir(directory)).sort()).toEqual([originalKey, path.split('/').at(-1)].sort())
 })
 
 for (const change of ['trash', 'purge', 'replacement', 'delete'] as const) {

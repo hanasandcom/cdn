@@ -24,3 +24,10 @@ test('initial bootstrap still fills missing domain and live aggregates', async (
     expect(statements.filter(sql => sql.includes('WITH combined')).length).toBe(2)
     expect(statements.filter(sql => sql.includes('WITH live')).length).toBe(1)
 })
+test('owner quota migration converts absolute limits transactionally', async () => {
+    statements.length = 0
+    await ensureSchema()
+    expect(statements[0]).toBe('BEGIN')
+    expect(statements[1]).toContain('GREATEST(limit_bytes - 5368709120,0)')
+    expect(statements[2]).toBe('COMMIT')
+})

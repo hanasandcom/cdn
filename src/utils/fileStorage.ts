@@ -12,6 +12,16 @@ const GiB = 1024 ** 3
 export const storageLimit = Number(process.env.CDN_STORAGE_LIMIT_BYTES) || 100 * GiB
 export const defaultOwnerStorageLimit = Number(process.env.CDN_USER_STORAGE_LIMIT_BYTES) || 5 * GiB
 export const reserveBytes = Number(process.env.CDN_MIN_FREE_BYTES) || 10 * GiB
+const accountedFileBytes = `(CASE WHEN storage_key IS NOT NULL THEN COALESCE(storage_size,octet_length(data)) ELSE octet_length(data) END)
+    +COALESCE(thumbnail_size,0)+COALESCE(playback_size,0)`
+
+async function getStorageUsage(client: import('pg').PoolClient, owner: string | null, excludingFileId: string | null = null) {
+    return client.query(`SELECT
+        COALESCE(SUM(${accountedFileBytes}),0)::text AS total,
+        COALESCE(SUM(${accountedFileBytes}) FILTER (WHERE owner=$1),0)::text AS owned,
+        ($3::bigint+COALESCE((SELECT extra_bytes FROM file_storage_quotas WHERE owner=$1),0))::text AS owner_limit
+        FROM files WHERE id IS DISTINCT FROM $2`, [owner, excludingFileId, defaultOwnerStorageLimit])
+}
 
 export class StorageError extends Error {
     constructor(public statusCode: number, message: string) { super(message) }
@@ -31,28 +41,51 @@ export async function removeStoredFiles(keys: Array<string | undefined>) {
 }
 export async function storeThumbnail(fileId: string, data: Buffer, sourceKey: string | null = null) {
     if (!data.length || data.length > 2 * 1024 * 1024) return null
-    const disk = await statfs(storageDirectory)
-    if (disk.bavail * disk.bsize - data.length < reserveBytes) {
-        await markThumbnailProcessed(fileId, sourceKey)
-        return null
-    }
     const key = randomUUID()
+    const client = await pool.connect()
     let written = false
     try {
+        await client.query('BEGIN')
+        await client.query('SELECT pg_advisory_xact_lock(hashtext(\'cdn-file-storage\'))')
+        const current = await client.query(`SELECT owner FROM files
+            WHERE id=$1 AND thumbnail_storage_key IS NULL AND deleted_at IS NULL AND purge_started_at IS NULL
+                AND storage_key IS NOT DISTINCT FROM $2 FOR UPDATE`, [fileId, sourceKey])
+        if (!current.rowCount) {
+            await client.query('ROLLBACK')
+            return null
+        }
+        const owner = current.rows[0].owner as string | null
+        const usage = await getStorageUsage(client, owner)
+        const disk = await statfs(storageDirectory)
+        const overOwnerLimit = owner
+            && Number(usage.rows[0].owned) + data.length > Number(usage.rows[0].owner_limit)
+        if (Number(usage.rows[0].total) + data.length > storageLimit || overOwnerLimit
+            || disk.bavail * disk.bsize - data.length < reserveBytes) {
+            await client.query(`UPDATE files SET thumbnail_processed=TRUE
+                WHERE id=$1 AND thumbnail_storage_key IS NULL AND deleted_at IS NULL AND purge_started_at IS NULL
+                    AND storage_key IS NOT DISTINCT FROM $2`, [fileId, sourceKey])
+            await client.query('COMMIT')
+            return null
+        }
         await writeFile(storagePath(key), data, { flag: 'wx', mode: 0o600 })
         written = true
-        const result = await pool.query(`UPDATE files
+        const result = await client.query(`UPDATE files
             SET thumbnail_storage_key=$2,thumbnail_size=$3,thumbnail_processed=TRUE
             WHERE id=$1 AND thumbnail_storage_key IS NULL AND deleted_at IS NULL AND purge_started_at IS NULL
                 AND storage_key IS NOT DISTINCT FROM $4
             RETURNING thumbnail_storage_key,thumbnail_size`, [fileId, key, data.length, sourceKey])
-        if (result.rowCount) return { key, size: data.length }
+        if (result.rowCount) {
+            await client.query('COMMIT')
+            return { key, size: data.length }
+        }
+        await client.query('ROLLBACK')
         await removeStoredFile(key)
         return null
     } catch (error) {
+        await client.query('ROLLBACK').catch(() => {})
         if (written) await removeStoredFile(key).catch(() => {})
         throw error
-    }
+    } finally { client.release() }
 }
 export async function markThumbnailProcessed(fileId: string, sourceKey: string | null = null) {
     await pool.query(`UPDATE files SET thumbnail_processed=TRUE
@@ -62,12 +95,8 @@ export async function markThumbnailProcessed(fileId: string, sourceKey: string |
 export async function storageStatus() {
     const [disk, result] = await Promise.all([
         statfs(storageDirectory),
-        pool.query(`SELECT COALESCE(SUM((CASE WHEN storage_key IS NOT NULL
-            THEN COALESCE(storage_size,octet_length(data)) ELSE octet_length(data) END)
-            +COALESCE(thumbnail_size,0)+COALESCE(playback_size,0)),0)::text AS used,
-            COALESCE(SUM((CASE WHEN storage_key IS NOT NULL
-                THEN COALESCE(storage_size,octet_length(data)) ELSE octet_length(data) END)
-                +COALESCE(thumbnail_size,0)+COALESCE(playback_size,0))
+        pool.query(`SELECT COALESCE(SUM(${accountedFileBytes}),0)::text AS used,
+            COALESCE(SUM(${accountedFileBytes})
                 FILTER (WHERE uploaded_at > NOW()-INTERVAL '15 minutes'),0)::text AS recent FROM files`),
     ])
     const used = Number(result.rows[0].used)
@@ -100,13 +129,7 @@ export async function persistFile(
     try {
         await client.query('BEGIN')
         await client.query('SELECT pg_advisory_xact_lock(hashtext(\'cdn-file-storage\'))')
-        const usage = await client.query(`SELECT
-            COALESCE(SUM((CASE WHEN storage_key IS NOT NULL THEN COALESCE(storage_size,octet_length(data)) ELSE 0 END)
-                +COALESCE(thumbnail_size,0)+COALESCE(playback_size,0)),0)::text AS total,
-            COALESCE(SUM(COALESCE(storage_size,octet_length(data))+COALESCE(thumbnail_size,0)+COALESCE(playback_size,0))
-                FILTER (WHERE owner=$1),0)::text AS owned,
-            COALESCE((SELECT limit_bytes FROM file_storage_quotas WHERE owner=$1),$3)::text AS owner_limit
-            FROM files WHERE id IS DISTINCT FROM $2`, [owner, replacing || null, defaultOwnerStorageLimit])
+        const usage = await getStorageUsage(client, owner, replacing || null)
         if (Number(usage.rows[0].total) + bytesToWrite > storageLimit) throw new StorageError(507, 'Upload storage is full.')
         if (Number(usage.rows[0].owned) + bytesToWrite > Number(usage.rows[0].owner_limit)) {
             throw new StorageError(413, 'Your upload storage limit has been reached.')
@@ -188,18 +211,20 @@ export async function storeVideoDerivative(
     try {
         await client.query('BEGIN')
         await client.query('SELECT pg_advisory_xact_lock(hashtext(\'cdn-file-storage\'))')
-        const current = await client.query(`SELECT ${variant}_storage_key FROM files
+        const current = await client.query(`SELECT ${variant}_storage_key,owner FROM files
             WHERE id=$1 AND storage_key IS NOT DISTINCT FROM $2 AND deleted_at IS NULL AND purge_started_at IS NULL FOR UPDATE`,
         [fileId, sourceKey])
         if (!current.rowCount || current.rows[0][`${variant}_storage_key`]) {
             await client.query('ROLLBACK')
             return false
         }
-        const usage = await client.query(`SELECT COALESCE(SUM(
-            (CASE WHEN storage_key IS NOT NULL THEN COALESCE(storage_size,octet_length(data)) ELSE 0 END)
-            +COALESCE(thumbnail_size,0)+COALESCE(playback_size,0)),0)::text AS used FROM files`)
+        const owner = current.rows[0].owner as string | null
+        const usage = await getStorageUsage(client, owner)
         const disk = await statfs(storageDirectory)
-        if (Number(usage.rows[0].used) + size > storageLimit || disk.bavail * disk.bsize < reserveBytes) {
+        const overOwnerLimit = owner
+            && Number(usage.rows[0].owned) + size > Number(usage.rows[0].owner_limit)
+        if (Number(usage.rows[0].total) + size > storageLimit || overOwnerLimit
+            || disk.bavail * disk.bsize - size < reserveBytes) {
             throw new StorageError(507, 'Video previews are paused because storage is full.')
         }
         await rename(temporaryPath, storagePath(key))
