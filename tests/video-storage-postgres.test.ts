@@ -7,17 +7,21 @@ import { afterAll, beforeAll, beforeEach, expect, mock, test } from 'bun:test'
 import pg from 'pg'
 
 // Run alone against an explicitly isolated database; no application configuration is loaded.
-assert.equal(process.env.CDN_TRASH_TEST_DB, '1')
-assert.equal(process.env.DB, 'cdn_trash_test')
-assert.equal(process.env.DB_USER, 'cdn_trash_test')
-assert.equal(process.env.DB_HOST, '127.0.0.1')
-const port = Number(process.env.DB_PORT)
-assert.ok(Number.isInteger(port) && port > 1024 && port <= 65535 && ![5432, 8502].includes(port))
+const localTestDatabase = process.env.CDN_TRASH_TEST_DB === '1'
+    && process.env.DB === 'cdn_trash_test'
+    && process.env.DB_USER === 'cdn_trash_test'
+    && process.env.DB_HOST === '127.0.0.1'
+const stagingTestDatabase = process.env.CDN_VIDEO_STORAGE_TEST === '1'
+    && process.env.DB_HOST === 'postgres'
+assert.ok(localTestDatabase || stagingTestDatabase,
+    'Refusing to run outside an isolated or explicitly selected staging database.')
+const port = Number(process.env.DB_PORT) || (stagingTestDatabase ? 5432 : 0)
+assert.ok(stagingTestDatabase || (Number.isInteger(port) && port > 1024 && port <= 65535 && ![5432, 8502].includes(port)))
 assert.ok(process.env.DB_PASSWORD)
 const schema = `video_storage_test_${randomUUID().replaceAll('-', '')}`
 assert.match(schema, /^video_storage_test_[a-f0-9]{32}$/)
 const workerName = schema + '_worker'
-const options = { host: '127.0.0.1', port, database: 'cdn_trash_test', user: 'cdn_trash_test',
+const options = { host: process.env.DB_HOST, port, database: process.env.DB, user: process.env.DB_USER,
     password: process.env.DB_PASSWORD, connectionTimeoutMillis: 3000, statement_timeout: 5000 }
 const control = new pg.Client({ ...options, application_name: schema + '_control' })
 const pool = new pg.Pool({ ...options, application_name: workerName, max: 3, options: `-c search_path=${schema}` })
@@ -25,7 +29,7 @@ const directory = await mkdtemp(join(tmpdir(), 'cdn-video-postgres-'))
 process.env.CDN_STORAGE_DIR = directory
 process.env.CDN_MIN_FREE_BYTES = '1'
 process.env.CDN_STORAGE_LIMIT_BYTES = String(1024 * 1024)
-process.env.CDN_USER_STORAGE_LIMIT_BYTES = '64'
+process.env.CDN_USER_STORAGE_LIMIT_BYTES = '100'
 // Only replace pool construction: every query/transaction executes on real PostgreSQL.
 mock.module('../src/utils/db/pool.ts', () => ({ default: pool }))
 const { storeVideoDerivative } = await import('../src/utils/fileStorage.ts')
@@ -55,7 +59,7 @@ beforeAll(async () => {
     await control.connect()
     connected = true
     expect((await control.query('SELECT current_database() AS db,current_user AS username')).rows[0])
-        .toEqual({ db: 'cdn_trash_test', username: 'cdn_trash_test' })
+        .toEqual({ db: process.env.DB, username: process.env.DB_USER })
     await control.query(`CREATE SCHEMA ${schema}`)
     created = true
     await control.query(`SET search_path TO ${schema}`)
@@ -116,7 +120,7 @@ test('legacy database originals count against the service-wide limit before atta
 })
 
 test('generated variants count against the owner base plus additive extra', async () => {
-    await control.query('UPDATE files SET owner=$2,storage_size=64 WHERE id=$1', ['fixture', 'limited-owner'])
+    await control.query('UPDATE files SET owner=$2,storage_size=100 WHERE id=$1', ['fixture', 'limited-owner'])
     await control.query('INSERT INTO file_storage_quotas(owner,extra_bytes) VALUES ($1,0)', ['limited-owner'])
     const path = await temporary()
     await expect(storeVideoDerivative('fixture', originalKey, 'playback', path))
