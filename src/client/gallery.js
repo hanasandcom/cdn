@@ -713,6 +713,22 @@
         if (!albumMenu.contains(event.target)) closeAlbumMenu(false)
     }, true)
 
+    const positionAlbumActions = row => {
+        const bounds = row.getBoundingClientRect()
+        const sidebar = librarySidebar.getBoundingClientRect()
+        const left = Math.min(sidebar.right + 8, window.innerWidth - 54)
+        const center = bounds.top + bounds.height / 2
+        row.style.setProperty('--album-left', left + 'px')
+        row.style.setProperty('--album-gap', Math.max(0, left - bounds.right + 2) + 'px')
+        row.style.setProperty('--album-center', (center < sidebar.top || center > sidebar.bottom
+            ? -100 : Math.min(window.innerHeight - 24, Math.max(24, center))) + 'px')
+    }
+    const repositionAlbumActions = () => {
+        librarySidebar?.querySelectorAll('.album-row:hover, .album-row:focus-within').forEach(positionAlbumActions)
+    }
+    librarySidebar?.addEventListener('scroll', repositionAlbumActions, { passive: true })
+    window.addEventListener('resize', repositionAlbumActions)
+
     const renderSidebar = () => {
         const owned = document.querySelector('#owned-albums')
         const shared = document.querySelector('#shared-albums')
@@ -751,6 +767,8 @@
             const row = document.createElement('div')
             row.className = 'album-row'
             row.dataset.albumId = album.id
+            row.addEventListener('pointerenter', () => positionAlbumActions(row))
+            row.addEventListener('focusin', () => positionAlbumActions(row))
             const actions = document.createElement('button')
             actions.type = 'button'
             actions.className = 'album-actions'

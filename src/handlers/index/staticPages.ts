@@ -305,10 +305,21 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
     border-radius: .5rem; background: transparent; color: #aaa; font-size: 1.25rem;
 }
 @media (hover: hover) and (pointer: fine) {
-    .album-actions { position: absolute; opacity: 0; pointer-events: none; }
-    .album-row:hover .album-actions,
-    .album-row:focus-within .album-actions,
-    .album-actions[aria-expanded="true"] { position: static; opacity: 1; pointer-events: auto; }
+    .library-sidebar { z-index: 7; }
+    .album-actions {
+        position: fixed; z-index: 1; left: var(--album-left, -10rem); top: var(--album-center, 0);
+        transform: translateY(-50%); display: grid; place-items: center; overflow: visible;
+        width: 2.75rem; min-height: 2.4rem; line-height: 1;
+        border: 1px solid #444; border-radius: .85rem; background: #1c1c1c;
+        color: #ddd; box-shadow: 0 4px 16px #0006; opacity: 0; pointer-events: none;
+    }
+    /* Keep the row hovered while crossing the gap to the floating button. */
+    .album-actions::before {
+        content: ''; position: absolute; right: 100%; width: var(--album-gap, 0px); inset-block: 0;
+    }
+    .album-row:hover .album-actions, .album-row:has(:focus-visible) .album-actions,
+    .album-actions[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
+    :root[data-theme="light"] .album-actions { background: #fff; border-color: #ddd; color: #444; }
 }
 .album-actions:hover, .album-actions[aria-expanded="true"] { background: #292929; color: #fff; }
 .album-context-menu {
@@ -327,19 +338,9 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 .album-context-menu [role="separator"] { height: 1px; margin: .3rem; background: #444; }
 .album-status { margin: 0 0 1rem; font-size: .85rem; color: #bbb; }
 .album-status[role="alert"] { color: #ff9e9e; }
-.photo-library-layout.sidebar-collapsed .album-row { flex-direction: column; }
-
-.photo-library-layout.sidebar-collapsed .album-row:has(.album-actions:hover,
-    .album-actions:focus-visible, .album-actions[aria-expanded="true"]) { z-index: 10; }
-.photo-library-layout.sidebar-collapsed .album-actions {
-    position: absolute; z-index: 11; top: 50%; left: calc(100% - .2rem); transform: translateY(-50%);
-    width: 2.25rem; min-height: 2rem; border: 1px solid #383838; border-radius: 999px;
-    background: #191919; box-shadow: 0 3px 12px #0009;
+@media (hover: none), (pointer: coarse) {
+    .photo-library-layout.sidebar-collapsed .album-row { flex-direction: column; }
 }
-.photo-library-layout.sidebar-collapsed .album-row:hover .album-actions,
-.photo-library-layout.sidebar-collapsed .album-row:focus-within .album-actions,
-.photo-library-layout.sidebar-collapsed .album-actions[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
-.photo-library-layout.sidebar-collapsed .album-actions { min-height: 1.5rem; flex-basis: auto; }
 @media (pointer: coarse) {
     .album-actions { min-width: 44px; min-height: 44px; }
     .album-context-menu button { min-height: 44px; }
