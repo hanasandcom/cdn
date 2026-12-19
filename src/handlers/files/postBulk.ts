@@ -41,7 +41,7 @@ export default async function postBulkFiles(
     let totalBytes = 0
     const sourceModifiedByKey = new Map<string, string>()
     try {
-        finish = beginUpload(userId, { fileCount, mode: 'bulk' })
+        finish = await beginUpload(userId, { fileCount, mode: 'bulk' })
         for await (const part of req.parts({
             limits: { fileSize: maxFileBytes, files: maxBulkFiles, fields: maxBulkFiles, parts: maxBulkFiles * 2 },
             throwFileSizeLimit: false,

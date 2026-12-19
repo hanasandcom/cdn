@@ -72,7 +72,7 @@ export default async function putFile(req: FastifyRequest, res: FastifyReply) {
     try {
         let result
         if (data) {
-            const finish = beginUpload(userId)
+            const finish = await beginUpload(userId)
             let oldKey: string | undefined
             let oldThumbnailKey: string | undefined
             let oldPlaybackKey: string | undefined

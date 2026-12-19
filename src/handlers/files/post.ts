@@ -22,9 +22,9 @@ export default async function postFile(req: FastifyRequest<{ Headers: UploadHead
     let finish: (() => void) | undefined
     let owner = userId || ''
     try {
-        if (userId) finish = beginUpload(userId)
+        if (userId) finish = await beginUpload(userId)
         else {
-            const guestUpload = beginGuestUpload(req.ip)
+            const guestUpload = await beginGuestUpload(req.ip)
             owner = guestUpload.owner
             finish = guestUpload.finish
         }
