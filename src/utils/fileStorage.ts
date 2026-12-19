@@ -62,9 +62,11 @@ export async function markThumbnailProcessed(fileId: string, sourceKey: string |
 export async function storageStatus() {
     const [disk, result] = await Promise.all([
         statfs(storageDirectory),
-        pool.query(`SELECT COALESCE(SUM((CASE WHEN storage_key IS NOT NULL THEN COALESCE(storage_size,octet_length(data)) ELSE 0 END)
+        pool.query(`SELECT COALESCE(SUM((CASE WHEN storage_key IS NOT NULL
+            THEN COALESCE(storage_size,octet_length(data)) ELSE octet_length(data) END)
             +COALESCE(thumbnail_size,0)+COALESCE(playback_size,0)),0)::text AS used,
-            COALESCE(SUM((CASE WHEN storage_key IS NOT NULL THEN COALESCE(storage_size,octet_length(data)) ELSE 0 END)
+            COALESCE(SUM((CASE WHEN storage_key IS NOT NULL
+                THEN COALESCE(storage_size,octet_length(data)) ELSE octet_length(data) END)
                 +COALESCE(thumbnail_size,0)+COALESCE(playback_size,0))
                 FILTER (WHERE uploaded_at > NOW()-INTERVAL '15 minutes'),0)::text AS recent FROM files`),
     ])
