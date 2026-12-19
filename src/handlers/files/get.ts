@@ -3,7 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import run from '#db'
 import { sendFileBody, markThumbnailProcessed, storagePath, storeThumbnail } from '#utils/fileStorage.ts'
 import { fileResponseHeaders } from '#utils/fileResponse.ts'
-import { getSessionUserId } from '#utils/auth/session.ts'
+import { getRequestUserId } from '#utils/auth/session.ts'
 import { createPhotoThumbnail } from '#utils/photoThumbnail.ts'
 import { isVideo, requestVideoMedia } from '#utils/videoMedia.ts'
 
@@ -74,7 +74,7 @@ export async function getFileByIdentifier(req: FastifyRequest, res: FastifyReply
 
         const file = result.rows[0] as FileRecord
         if (file.deleted_at) {
-            const userId = await getSessionUserId(req)
+            const userId = await getRequestUserId(req)
             if (!trashThumbnail || !userId || file.owner !== userId || !file.thumbnail_storage_key) {
                 return res.status(404).send({ error: 'File not found' })
             }
@@ -83,7 +83,7 @@ export async function getFileByIdentifier(req: FastifyRequest, res: FastifyReply
         }
         const privateFile = file.restore_private || (file.in_private_album && !file.in_public_album)
         if (privateFile) {
-            const userId = await getSessionUserId(req)
+            const userId = await getRequestUserId(req)
             const access = userId && file.owner !== userId ? await run(`SELECT EXISTS(SELECT 1 FROM photo_album_items i
                 JOIN photo_albums a ON a.id=i.album_id LEFT JOIN photo_album_members m
                 ON m.album_id=a.id AND m.user_id=$2

@@ -1,5 +1,6 @@
 import { purgeExpiredTrash } from '#utils/fileTrash.ts'
 import cors from '@fastify/cors'
+import { corsOptions } from '#utils/cors.ts'
 import Fastify from 'fastify'
 import routes from './routes.ts'
 import health from './handlers/index/health.ts'
@@ -58,10 +59,7 @@ fastify.register(fastifyMultipart, {
 })
 
 fastify.register(cors, {
-    origin: (process.env.CDN_CORS_ORIGINS || 'https://hanasand.com,https://www.hanasand.com')
-        .split(',').map(origin => origin.trim()).filter(Boolean)
-        .concat(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:3000']),
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'HEAD']
+    ...corsOptions,
 })
 
 const port = Number(process.env.PORT) || 8081

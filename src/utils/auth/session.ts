@@ -18,6 +18,7 @@ function readCookies(header: string | undefined) {
 }
 
 const sessionRequests = new WeakMap<FastifyRequest, ReturnType<typeof resolveSession>>()
+const requestUserRequests = new WeakMap<FastifyRequest, ReturnType<typeof resolveRequestUserId>>()
 
 export function getSessionDetails(req: FastifyRequest) {
     let pending = sessionRequests.get(req)
@@ -61,4 +62,23 @@ export function setSessionCookies(
 
 export async function getSessionUserId(req: FastifyRequest): Promise<string | null> {
     return (await getSessionDetails(req))?.id || null
+}
+
+export function getRequestUserId(req: FastifyRequest) {
+    let pending = requestUserRequests.get(req)
+    if (!pending) {
+        pending = resolveRequestUserId(req)
+        requestUserRequests.set(req, pending)
+    }
+    return pending
+}
+
+async function resolveRequestUserId(req: FastifyRequest): Promise<string | null> {
+    const headerId = typeof req.headers.id === 'string' ? req.headers.id : ''
+    const token = req.headers.authorization?.split(' ')[1] || ''
+    if (headerId && token) {
+        const auth = await tokenWrapper(headerId, token, req)
+        return auth.status ? auth.id : null
+    }
+    return getSessionUserId(req)
 }

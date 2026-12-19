@@ -189,3 +189,26 @@ test('per-owner storage quota overrides the default without changing it globally
     await pool.query('DELETE FROM files WHERE owner=$1', ['quota-test-owner'])
     await pool.query('DELETE FROM file_storage_quotas WHERE owner=$1', ['quota-test-owner'])
 })
+test('private thumbnails accept bearer device proof and cookie sessions', async () => {
+    await pool.query(`INSERT INTO files
+        (id,name,data,path,type,owner,thumbnail_processed,restore_private)
+        VALUES ('private-media','private.jpg',$1,'private-media','image/jpeg','owner',TRUE,TRUE)`, [Buffer.from('private media')])
+
+    const bearer = await app.inject({
+        method: 'GET', url: '/files/private-media?variant=thumbnail',
+        headers: { id: 'owner', authorization: 'Bearer valid', dpop: 'private-media-proof' },
+    })
+    expect(bearer.statusCode).toBe(200)
+    expect(bearer.body).toBe('private media')
+    expect(bearer.headers['cache-control']).toBe('private, no-store')
+    expect(usedDeviceProofs.has('private-media-proof')).toBe(true)
+
+    const cookie = await app.inject({
+        method: 'GET', url: '/files/private-media?variant=thumbnail',
+        headers: { cookie: 'id=owner; access_token=valid' },
+    })
+    expect(cookie.statusCode).toBe(200)
+    expect(cookie.body).toBe('private media')
+
+    expect((await app.inject('/files/private-media?variant=thumbnail')).statusCode).toBe(404)
+})
