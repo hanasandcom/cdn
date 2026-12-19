@@ -74,6 +74,12 @@ export default async function ensureSchema() {
             ALTER TABLE files ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION;
             ALTER TABLE files ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION;
 
+            CREATE TABLE IF NOT EXISTS file_storage_quotas (
+                owner TEXT PRIMARY KEY,
+                limit_bytes BIGINT NOT NULL CHECK (limit_bytes > 0),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
             CREATE TABLE IF NOT EXISTS photo_albums (
                 id TEXT PRIMARY KEY,
                 owner TEXT NOT NULL,

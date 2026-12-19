@@ -10,7 +10,7 @@ export const storageDirectory = process.env.CDN_STORAGE_DIR || '/var/lib/cdn/fil
 export const maxFileBytes = 50 * 1024 * 1024
 const GiB = 1024 ** 3
 export const storageLimit = Number(process.env.CDN_STORAGE_LIMIT_BYTES) || 100 * GiB
-const ownerLimit = Number(process.env.CDN_USER_STORAGE_LIMIT_BYTES) || 5 * GiB
+export const defaultOwnerStorageLimit = Number(process.env.CDN_USER_STORAGE_LIMIT_BYTES) || 5 * GiB
 export const reserveBytes = Number(process.env.CDN_MIN_FREE_BYTES) || 10 * GiB
 
 export class StorageError extends Error {
@@ -104,10 +104,11 @@ export async function persistFile(
             COALESCE(SUM((CASE WHEN storage_key IS NOT NULL THEN COALESCE(storage_size,octet_length(data)) ELSE 0 END)
                 +COALESCE(thumbnail_size,0)+COALESCE(playback_size,0)),0)::text AS total,
             COALESCE(SUM(COALESCE(storage_size,octet_length(data))+COALESCE(thumbnail_size,0)+COALESCE(playback_size,0))
-                FILTER (WHERE owner=$1),0)::text AS owned
-            FROM files WHERE id IS DISTINCT FROM $2`, [owner, replacing || null])
+                FILTER (WHERE owner=$1),0)::text AS owned,
+            COALESCE((SELECT limit_bytes FROM file_storage_quotas WHERE owner=$1),$3)::text AS owner_limit
+            FROM files WHERE id IS DISTINCT FROM $2`, [owner, replacing || null, defaultOwnerStorageLimit])
         if (Number(usage.rows[0].total) + bytesToWrite > storageLimit) throw new StorageError(507, 'Upload storage is full.')
-        if (Number(usage.rows[0].owned) + bytesToWrite > ownerLimit) {
+        if (Number(usage.rows[0].owned) + bytesToWrite > Number(usage.rows[0].owner_limit)) {
             throw new StorageError(413, 'Your upload storage limit has been reached.')
         }
         const disk = await statfs(storageDirectory)
