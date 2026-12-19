@@ -32,7 +32,7 @@ process.env.CDN_STORAGE_LIMIT_BYTES = String(1024 * 1024)
 process.env.CDN_USER_STORAGE_LIMIT_BYTES = '100'
 // Only replace pool construction: every query/transaction executes on real PostgreSQL.
 mock.module('../src/utils/db/pool.ts', () => ({ default: pool }))
-const { storeVideoDerivative } = await import('../src/utils/fileStorage.ts')
+const { storeThumbnail, storeVideoDerivative } = await import('../src/utils/fileStorage.ts')
 let connected = false
 let created = false
 let originalKey = ''
@@ -128,6 +128,15 @@ test('generated variants count against the owner base plus additive extra', asyn
     expect((await control.query('SELECT playback_storage_key FROM files WHERE id=$1', ['fixture'])).rows[0])
         .toEqual({ playback_storage_key: null })
     expect((await readdir(directory)).sort()).toEqual([originalKey, path.split('/').at(-1)].sort())
+})
+
+test('image thumbnails also respect the owner base plus additive extra', async () => {
+    await control.query('UPDATE files SET owner=$2,storage_size=100 WHERE id=$1', ['fixture', 'limited-owner'])
+    await control.query('INSERT INTO file_storage_quotas(owner,extra_bytes) VALUES ($1,0)', ['limited-owner'])
+    expect(await storeThumbnail('fixture', Buffer.from('synthetic-thumbnail'), originalKey)).toBeNull()
+    expect((await control.query('SELECT thumbnail_storage_key,thumbnail_processed FROM files WHERE id=$1', ['fixture'])).rows[0])
+        .toEqual({ thumbnail_storage_key: null, thumbnail_processed: true })
+    expect((await readdir(directory)).sort()).toEqual([originalKey])
 })
 
 for (const change of ['trash', 'purge', 'replacement', 'delete'] as const) {
