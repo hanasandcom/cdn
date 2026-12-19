@@ -7,7 +7,7 @@ export const corsOptions = {
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'HEAD'],
     allowedHeaders: [
         'Authorization', 'id', 'DPoP', 'Content-Type',
-        'X-Device-Proof-Url', 'X-Device-Proof-Method',
+        'X-Device-Proof-Url', 'X-Device-Proof-Method', 'X-Device-Public-Jwk',
         'X-CDN-Upload-Key', 'X-CDN-Upload-Count',
     ],
     credentials: true,

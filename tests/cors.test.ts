@@ -19,7 +19,7 @@ test('trusted credentialed file preflight allows device proof headers', async ()
         headers: {
             origin,
             'access-control-request-method': 'GET',
-            'access-control-request-headers': 'authorization,id,dpop,x-device-proof-url,x-device-proof-method',
+            'access-control-request-headers': 'authorization,id,dpop,x-device-proof-url,x-device-proof-method,x-device-public-jwk',
         },
     })
 
@@ -28,7 +28,7 @@ test('trusted credentialed file preflight allows device proof headers', async ()
     expect(response.headers['access-control-allow-credentials']).toBe('true')
     const allowed = response.headers['access-control-allow-headers']?.split(',').map(value => value.trim().toLowerCase()) || []
     expect(allowed).toEqual(expect.arrayContaining([
-        'authorization', 'id', 'dpop', 'x-device-proof-url', 'x-device-proof-method',
+        'authorization', 'id', 'dpop', 'x-device-proof-url', 'x-device-proof-method', 'x-device-public-jwk',
     ]))
 })
 
