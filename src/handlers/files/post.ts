@@ -21,6 +21,7 @@ export default async function postFile(req: FastifyRequest<{ Headers: UploadHead
     if (uploadKey && (!userId || !isUploadKey(uploadKey))) return res.status(400).send({ error: 'Invalid upload key.' })
     let finish: (() => void) | undefined
     let owner = userId || ''
+    let restorePrivate = false
     try {
         if (userId) finish = await beginUpload(userId)
         else {
@@ -45,7 +46,7 @@ export default async function postFile(req: FastifyRequest<{ Headers: UploadHead
         if (fields.restorePrivate !== undefined && !['true', 'false'].includes(fields.restorePrivate)) {
             return res.status(400).send({ error: 'Invalid privacy setting.' })
         }
-        const restorePrivate = fields.restorePrivate === 'true'
+        restorePrivate = fields.restorePrivate === 'true'
         if (restorePrivate && !userId) return res.status(401).send({ error: 'Sign in to upload private files.' })
         const type = fields.type || 'application/octet-stream'
         if (type.length > 120 || !/^[\w.+-]+\/[\w.+-]+(?:\s*;\s*[\w=.+-]+)*$/.test(type)) {

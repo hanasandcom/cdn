@@ -159,9 +159,11 @@ test('standard upload retries return the existing file after the rate window', a
     const key = '073f7796-a7db-4a5b-9619-cc7ba218577c'
     await Bun.sleep(1100)
     const first = await upload('retry contents', 'standard-retry', true, 'valid', key)
-    const throttled = await upload('retry contents', 'standard-retry-again', true, 'valid', key)
+    const immediate = await upload('retry contents', 'standard-retry-again', true, 'valid', key)
     expect(first.statusCode).toBe(200)
-    expect(throttled.statusCode).toBe(429)
+    // Signed-in owners have a 25-upload burst. Immediate retries must also deduplicate.
+    expect(immediate.statusCode).toBe(200)
+    expect(immediate.json().id).toBe(first.json().id)
     await Bun.sleep(1100)
     const retried = await upload('retry contents', 'standard-retry-again', true, 'valid', key)
     expect(retried.statusCode).toBe(200)
