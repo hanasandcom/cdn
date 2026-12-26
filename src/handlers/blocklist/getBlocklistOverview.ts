@@ -1,23 +1,24 @@
 import run from '#db'
-import hasRole from '#utils/auth/hasRole.ts'
 import tokenWrapper from '#utils/auth/tokenWrapper.ts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
 export default async function getBlockListOverview(req: FastifyRequest, res: FastifyReply) {
+    res.header('Cache-Control', 'private, no-store')
     try {
         const user: string = req.headers['id'] as string || ''
         const tokenHeader = req.headers['authorization'] || ''
         const token = tokenHeader.split(' ')[1] ?? ''
-        const { status, id: userId } = await tokenWrapper(user, token, req)
+        const { status, id: userId, canEditInternalPages, systemAdmin, canViewInternalPages } = await tokenWrapper(user, token, req)
         if (!status || !userId) {
             return res.status(401).send({ error: 'Unauthorized' })
         }
 
-        const allowed = await hasRole({ id: userId, role: 'system_admin', token })
-        if (!allowed) {
-            return res.status(401).send({ error: 'Unauthorized' })
+        if (!systemAdmin && !canViewInternalPages) {
+            return res.status(403).send({ error: 'Forbidden' })
         }
 
+        res.header('Access-Control-Expose-Headers', 'x-blocklist-editable')
+        res.header('x-blocklist-editable', systemAdmin || canEditInternalPages ? 'true' : 'false')
         const query = `
             SELECT
                 id,

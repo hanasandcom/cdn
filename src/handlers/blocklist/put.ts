@@ -1,5 +1,4 @@
 import run from '#db'
-import hasRole from '#utils/auth/hasRole.ts'
 import tokenWrapper from '#utils/auth/tokenWrapper.ts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
@@ -8,29 +7,17 @@ export default async function putBlockList(req: FastifyRequest, res: FastifyRepl
         const user: string = req.headers['id'] as string || ''
         const tokenHeader = req.headers['authorization'] || ''
         const token = tokenHeader.split(' ')[1] ?? ''
-        const { status, id: userId } = await tokenWrapper(user, token, req)
+        const { status, id: userId, systemAdmin, canEditInternalPages } = await tokenWrapper(user, token, req)
         if (!status || !userId) {
             return res.status(401).send({ error: 'Unauthorized' })
         }
 
-        const allowed = await hasRole({ id: userId, role: 'system_admin', token })
-        if (!allowed) {
-            return res.status(401).send({ error: 'Unauthorized' })
+        if (!systemAdmin && !canEditInternalPages) {
+            return res.status(403).send({ error: 'Forbidden' })
         }
 
         const { id } = req.params as { id: string }
-        const updates = req.body as Partial<{
-            metric: string
-            value: string
-            vpn: boolean
-            proxy: boolean
-            tor: boolean
-            owner: string
-            country: string
-            region: string
-            city: string
-            hits: Record<string, number>[]
-        }>
+        const updates = req.body as Record<string, unknown>
 
         if (!id) {
             return res.status(400).send({ error: 'Missing blocklist entry ID' })
@@ -39,8 +26,13 @@ export default async function putBlockList(req: FastifyRequest, res: FastifyRepl
         const setClauses: string[] = []
         const params: SQLParamType = []
 
+        const fields = ['metric', 'value', 'is_vpn', 'is_proxy', 'is_tor', 'is_relay', 'ip_owner',
+            'country', 'region', 'city', 'owner', 'requests']
+        if (!updates || Object.keys(updates).some(key => !fields.includes(key))) {
+            return res.status(400).send({ error: 'Unknown blocklist field' })
+        }
         Object.entries(updates).forEach(([key, val]) => {
-            const normalizedValue = key === 'hits'
+            const normalizedValue = key === 'requests'
                 ? JSON.stringify(val)
                 : (val as string | number | boolean | string[] | Date | Buffer | null)
             params.push(normalizedValue)

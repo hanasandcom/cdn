@@ -12,6 +12,9 @@ export class AuthServiceUnavailableError extends Error {
 }
 
 export default async function tokenWrapper(id: string, token: string, req?: FastifyRequest): Promise<{
+    canViewInternalPages?: boolean
+    canEditInternalPages?: boolean
+    systemAdmin?: boolean
     status: boolean
     id: string | null
     token: string | null
@@ -50,8 +53,16 @@ export default async function tokenWrapper(id: string, token: string, req?: Fast
             throw new AuthServiceUnavailableError()
         }
 
-        const data = await response.json() as User & { token?: string, expires_at?: string }
-        return { status: true, id: data.id, token: data.token || token, expires_at: data.expires_at || null }
+        const data = await response.json() as User & {
+            canViewInternalPages?: boolean, canEditInternalPages?: boolean,
+            roles?: { role_id: string }[], token?: string, expires_at?: string
+        }
+        return {
+            status: true,
+            canViewInternalPages: data.canViewInternalPages === true, canEditInternalPages: data.canEditInternalPages === true,
+            systemAdmin: Array.isArray(data.roles) && data.roles.some(role => role.role_id === 'system_admin'),
+            id: data.id, token: data.token || token, expires_at: data.expires_at || null,
+        }
     } catch (error) {
         if (error instanceof AuthServiceUnavailableError) throw error
         throw new AuthServiceUnavailableError(error)

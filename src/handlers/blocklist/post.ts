@@ -1,5 +1,4 @@
 import run from '#db'
-import hasRole from '#utils/auth/hasRole.ts'
 import tokenWrapper from '#utils/auth/tokenWrapper.ts'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 
@@ -8,14 +7,13 @@ export default async function postBlockList(req: FastifyRequest, res: FastifyRep
         const user: string = req.headers['id'] as string || ''
         const tokenHeader = req.headers['authorization'] || ''
         const token = tokenHeader.split(' ')[1] ?? ''
-        const { status, id: userId } = await tokenWrapper(user, token, req)
+        const { status, id: userId, systemAdmin, canEditInternalPages } = await tokenWrapper(user, token, req)
         if (!status || !userId) {
             return res.status(401).send({ error: 'Unauthorized' })
         }
 
-        const allowed = await hasRole({ id: userId, role: 'system_admin', token })
-        if (!allowed) {
-            return res.status(401).send({ error: 'Unauthorized' })
+        if (!systemAdmin && !canEditInternalPages) {
+            return res.status(403).send({ error: 'Forbidden' })
         }
 
         const { metric, value } = req.body as { metric?: string; value?: string }
