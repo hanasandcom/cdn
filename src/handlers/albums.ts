@@ -4,7 +4,7 @@ import run from '#db'
 import { getSessionUserId } from '#utils/auth/session.ts'
 
 type AlbumParams = { id: string, fileId?: string, userId?: string, token?: string }
-type AlbumQuery = { limit?: string, offset?: string, search?: string, month?: string }
+type AlbumQuery = { limit?: string, offset?: string, search?: string, month?: string, sort?: string, media?: string }
 type AlbumBody = { name?: unknown, isPublic?: unknown, isPinned?: unknown, userId?: unknown, role?: unknown, fileIds?: unknown }
 
 async function signedIn(req: FastifyRequest, res: FastifyReply) {
@@ -145,26 +145,32 @@ export async function getAlbum(req: FastifyRequest<{ Params: AlbumParams, Querys
     const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 120) : ''
     const month = validMonth(req.query.month)
     if (month === 'invalid') return res.status(400).send({ error: 'Month must use YYYY-MM format.' })
+    const media = req.query.media === 'images' ? "AND f.type LIKE 'image/%'"
+        : req.query.media === 'videos' ? "AND f.type LIKE 'video/%'" : ''
+    const order = req.query.sort === 'uploaded' ? 'f.uploaded_at DESC, f.id DESC'
+        : 'COALESCE(f.photo_taken_at,f.source_modified_at) DESC NULLS LAST,f.id'
     const [items, total] = await Promise.all([run(`SELECT f.id,f.name,f.type,f.owner,f.is_favorite,f.uploaded_at,f.photo_taken_at,
         f.photo_taken_offset_minutes,f.source_modified_at,f.location_label,f.latitude,f.longitude,
         COALESCE(f.storage_size,octet_length(f.data)) AS size_bytes, pi.added_at, pi.added_by
         FROM photo_album_items pi JOIN files f ON f.id=pi.file_id AND f.deleted_at IS NULL
         WHERE pi.album_id=$1 AND f.type IN ('image/jpeg','image/png','image/gif','image/webp','image/avif','image/heic','image/heif',
             'video/mp4','video/webm','video/ogg','video/quicktime')
+          ${media}
           AND ($4='' OR strpos(lower(f.name),lower($4))>0
             OR strpos(lower(concat_ws(' ',f.location_label,f.latitude::text,f.longitude::text)),lower($4))>0)
-            AND ($5='' OR TO_CHAR(CASE WHEN f.photo_taken_at IS NOT NULL
+          AND ($5='' OR TO_CHAR(CASE WHEN f.photo_taken_at IS NOT NULL
                 THEN (f.photo_taken_at AT TIME ZONE 'UTC')
                     + COALESCE(f.photo_taken_offset_minutes,0) * INTERVAL '1 minute'
                 ELSE f.source_modified_at AT TIME ZONE 'UTC' END,'YYYY-MM')=$5)
-        ORDER BY COALESCE(f.photo_taken_at,f.source_modified_at) DESC NULLS LAST,f.id LIMIT $2 OFFSET $3`,
+        ORDER BY ${order} LIMIT $2 OFFSET $3`,
     [id, limit, offset, search, month]),
     run(`SELECT COUNT(*)::int AS total FROM photo_album_items pi JOIN files f ON f.id=pi.file_id AND f.deleted_at IS NULL
         WHERE pi.album_id=$1 AND f.type IN ('image/jpeg','image/png','image/gif','image/webp','image/avif','image/heic','image/heif',
             'video/mp4','video/webm','video/ogg','video/quicktime')
+          ${media}
           AND ($2='' OR strpos(lower(f.name),lower($2))>0
             OR strpos(lower(concat_ws(' ',f.location_label,f.latitude::text,f.longitude::text)),lower($2))>0)
-            AND ($3='' OR TO_CHAR(CASE WHEN f.photo_taken_at IS NOT NULL
+          AND ($3='' OR TO_CHAR(CASE WHEN f.photo_taken_at IS NOT NULL
                 THEN (f.photo_taken_at AT TIME ZONE 'UTC')
                     + COALESCE(f.photo_taken_offset_minutes,0) * INTERVAL '1 minute'
                 ELSE f.source_modified_at AT TIME ZONE 'UTC' END,'YYYY-MM')=$3)`, [id, search, month])])
