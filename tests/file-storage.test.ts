@@ -10,6 +10,7 @@ import postBulkFiles from '../src/handlers/files/postBulk.ts'
 import getFile from '../src/handlers/files/get.ts'
 import getUserFiles from '../src/handlers/files/getUserFiles.ts'
 import deleteFile from '../src/handlers/files/delete.ts'
+import { getTrash } from '../src/handlers/files/trash.ts'
 import getUserTimeline from '../src/handlers/files/getUserTimeline.ts'
 import getUserFileMetadata from '../src/handlers/files/getUserFileMetadata.ts'
 import registerPublicReadRateLimiter from '../src/utils/rateLimit/publicReadLimiter.ts'
@@ -64,6 +65,7 @@ beforeAll(async () => {
         return Response.json({ id: headers.get('authorization') === 'Bearer valid' ? 'owner' : 'other', expires_at: '2099-01-01T00:00:00Z' })
     }) as typeof fetch
     registerPublicReadRateLimiter(app)
+    app.get('/api/files/trash', getTrash)
     app.get('/api/files/user/:id', getUserFiles)
     app.get('/api/files/user/:id/timeline', getUserTimeline)
     app.get('/api/files/user/:id/metadata', getUserFileMetadata)
@@ -119,6 +121,16 @@ test('guests can upload one public file per second from one IP', async () => {
     expect(limited.headers['retry-after']).toBe('1')
     expect((await pool.query('SELECT count(*) FROM files')).rows[0].count).toBe('1')
 })
+test('trash reads validate a single-use proof once, even behind the public limiter', async () => {
+    const url = '/api/files/trash?limit=60&offset=0'
+    const headers = { id: 'owner', authorization: 'Bearer valid', dpop: 'trash-listing' }
+    const result = await app.inject({ url, headers })
+    expect(result.statusCode).toBe(200)
+    expect(result.json()).toEqual([])
+    expect(proofs.get(headers.dpop)).toBe(1)
+    expect((await app.inject({ url, headers })).statusCode).toBe(401)
+})
+
 for (const suffix of ['', '/timeline', '/metadata']) {
     test('one proof per private listing request, never shared across requests: ' + suffix, async () => {
         const url = '/api/files/user/owner' + suffix

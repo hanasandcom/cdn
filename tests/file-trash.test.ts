@@ -63,6 +63,8 @@ app.delete('/api/albums/:id', deleteAlbum)
 app.get('/api/albums/public/:token', getPublicAlbum)
 const originalFetch = globalThis.fetch
 let connected = false
+let createdSchema = false
+const schema = `trash_test_${randomUUID().replaceAll('-', '')}`
 let keys: string[] = []
 const bytes = Buffer.from('synthetic-original-preservation-fixture')
 function headers(user = 'owner-test', origin = 'http://cdn.test') {
@@ -82,10 +84,11 @@ beforeAll(async () => {
     connected = true
     const identity = (await client.query('SELECT current_database() AS db,current_user AS username')).rows[0]
     assert.deepEqual(identity, { db: 'cdn_trash_test', username: 'cdn_trash_test' })
-    await client.query('BEGIN')
-    const schema = `trash_test_${randomUUID().replaceAll('-', '')}`
+    // Quota migrations commit their own transaction. Keep the generated
+    // schema selected across that commit; clean up only the schema we created.
     await client.query(`CREATE SCHEMA ${schema}`)
-    await client.query(`SET LOCAL search_path TO ${schema}`)
+    createdSchema = true
+    await client.query(`SET search_path TO ${schema}`)
     await client.query(`CREATE TABLE files (
         id TEXT PRIMARY KEY,name TEXT,description TEXT,type TEXT,path TEXT,data BYTEA,uploaded_at TIMESTAMPTZ DEFAULT NOW()
     );
@@ -124,7 +127,11 @@ beforeEach(async () => {
 afterAll(async () => {
     globalThis.fetch = originalFetch
     await app.close()
-    if (connected) { try { await client.query('ROLLBACK') } finally { await client.end() } }
+    if (connected) {
+        try {
+            if (createdSchema) await client.query(`DROP SCHEMA ${schema} CASCADE`)
+        } finally { await client.end() }
+    }
     if (directory) await rm(directory, { recursive: true, force: true })
 })
 
