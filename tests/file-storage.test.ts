@@ -10,8 +10,12 @@ import postBulkFiles from '../src/handlers/files/postBulk.ts'
 import getFile from '../src/handlers/files/get.ts'
 import getUserFiles from '../src/handlers/files/getUserFiles.ts'
 import deleteFile from '../src/handlers/files/delete.ts'
+import getUserTimeline from '../src/handlers/files/getUserTimeline.ts'
+import getUserFileMetadata from '../src/handlers/files/getUserFileMetadata.ts'
+import registerPublicReadRateLimiter from '../src/utils/rateLimit/publicReadLimiter.ts'
 
 const app = Fastify()
+const proofs = new Map<string, number>()
 const originalFetch = globalThis.fetch
 beforeAll(async () => {
     const localDatabase = process.env.CDN_TEST_ISOLATED === '1'
@@ -50,7 +54,19 @@ beforeAll(async () => {
         file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
         added_by TEXT NOT NULL,added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY (album_id,file_id)
     )`)
-    globalThis.fetch = (async (_url, init) => new Response(JSON.stringify({ id: (init?.headers as Record<string,string>)?.Authorization === 'Bearer valid' ? 'owner' : 'other' }), {status:200})) as typeof fetch
+    globalThis.fetch = (async (_url, init) => {
+        const headers = new Headers(init?.headers)
+        const proof = headers.get('dpop')
+        if (proof) {
+            proofs.set(proof, (proofs.get(proof) || 0) + 1)
+            if (proofs.get(proof)! > 1) return Response.json({}, { status: 401 })
+        }
+        return Response.json({ id: headers.get('authorization') === 'Bearer valid' ? 'owner' : 'other', expires_at: '2099-01-01T00:00:00Z' })
+    }) as typeof fetch
+    registerPublicReadRateLimiter(app)
+    app.get('/api/files/user/:id', getUserFiles)
+    app.get('/api/files/user/:id/timeline', getUserTimeline)
+    app.get('/api/files/user/:id/metadata', getUserFileMetadata)
     await app.register(multipart)
     app.post('/files', postFile)
     app.post('/files/bulk', postBulkFiles)
@@ -103,6 +119,20 @@ test('guests can upload one public file per second from one IP', async () => {
     expect(limited.headers['retry-after']).toBe('1')
     expect((await pool.query('SELECT count(*) FROM files')).rows[0].count).toBe('1')
 })
+for (const suffix of ['', '/timeline', '/metadata']) {
+    test('one proof per private listing request, never shared across requests: ' + suffix, async () => {
+        const url = '/api/files/user/owner' + suffix
+        const headers = { id: 'owner', authorization: 'Bearer valid', dpop: 'listing' + suffix }
+        const first = await app.inject({ url, headers })
+        expect(first.statusCode).toBe(200)
+        expect(proofs.get(headers.dpop)).toBe(1)
+        expect((await app.inject({ url, headers })).statusCode).toBe(401)
+        const wrong = { ...headers, authorization: 'Bearer other', dpop: 'other' + suffix, cookie: 'id=owner; access_token=valid' }
+        expect((await app.inject({ url, headers: wrong })).statusCode).toBe(401)
+        expect((await app.inject({ url, headers: { cookie: 'id=owner; access_token=valid' } })).statusCode).toBe(200)
+    })
+}
+
 test('upload uses disk, round trips bytes, preserves legacy reads and isolates library ownership', async () => {
     const response = await upload('hello CDN', 'roundtrip')
     expect(response.statusCode).toBe(200)
@@ -201,7 +231,7 @@ test('private thumbnails accept bearer device proof and cookie sessions', async 
     expect(bearer.statusCode).toBe(200)
     expect(bearer.body).toBe('private media')
     expect(bearer.headers['cache-control']).toBe('private, no-store')
-    expect(usedDeviceProofs.has('private-media-proof')).toBe(true)
+    expect(proofs.get('private-media-proof')).toBe(1)
 
     const cookie = await app.inject({
         method: 'GET', url: '/files/private-media?variant=thumbnail',

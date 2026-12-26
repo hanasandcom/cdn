@@ -1,7 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import run from '#db'
-import tokenWrapper from '#utils/auth/tokenWrapper.ts'
-import { getSessionUserId } from '#utils/auth/session.ts'
+import { getRequestUserId } from '#utils/auth/session.ts'
 
 type UserFilesParams = {
     id: string
@@ -24,19 +23,8 @@ export default async function getUserFiles(
     res.header('Cache-Control', 'no-store')
 
     const { id } = req.params
-    const user = req.headers.id
-    const tokenHeader = req.headers.authorization || ''
-    const token = Array.isArray(tokenHeader) ? tokenHeader[0]?.split(' ')[1] : tokenHeader.split(' ')[1]
-    const headerUserId = Array.isArray(user) ? user[0] : user
-
-    if (!id) {
-        return res.status(401).send({ error: 'Unauthorized' })
-    }
-
-    const authenticatedId = headerUserId && token
-        ? (await tokenWrapper(headerUserId, token, req)).id
-        : await getSessionUserId(req)
-    if (authenticatedId !== id) {
+    // The read limiter may already have validated this request's single-use device proof.
+    if (!id || await getRequestUserId(req) !== id) {
         return res.status(401).send({ error: 'Unauthorized' })
     }
 

@@ -1,7 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import run from '#db'
-import tokenWrapper from '#utils/auth/tokenWrapper.ts'
-import { getSessionUserId } from '#utils/auth/session.ts'
+import { getRequestUserId } from '#utils/auth/session.ts'
 
 type Params = { id: string }
 type Query = { limit?: string, offset?: string, search?: string, month?: string, favorites?: string, media?: string }
@@ -11,13 +10,10 @@ export default async function getUserFileMetadata(
 ) {
     res.header('Cache-Control', 'private, no-store')
     const { id } = req.params
-    const headerId = Array.isArray(req.headers.id) ? req.headers.id[0] : req.headers.id
-    const authorization = req.headers.authorization || ''
-    const token = Array.isArray(authorization) ? authorization[0]?.split(' ')[1] : authorization.split(' ')[1]
-    const authenticatedId = headerId && token
-        ? (await tokenWrapper(headerId, token, req)).id
-        : await getSessionUserId(req)
-    if (!id || authenticatedId !== id) return res.status(401).send({ error: 'Unauthorized' })
+    // The read limiter may already have validated this request's single-use device proof.
+    if (!id || await getRequestUserId(req) !== id) {
+        return res.status(401).send({ error: 'Unauthorized' })
+    }
 
     const limit = Math.min(Math.max(Number.parseInt(req.query.limit || '5000', 10) || 5000, 1), 5000)
     const offset = Math.max(0, Math.min(1_000_000, Number.parseInt(req.query.offset || '0', 10) || 0))
