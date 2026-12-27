@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { Header } from 'hanasand'
 import { getSessionDetails, setSessionCookies } from '#utils/auth/session.ts'
 import { safeCdnReturnPath } from '#utils/auth/safeCdnReturnPath.ts'
+import { getCdnTheme, themeControl, themeControlScript, type Theme } from '#utils/theme.ts'
 
 const uploadPickerPath = new URL('../../client/upload-picker.js', import.meta.url)
 const bulkUploadPath = new URL('../../client/bulk-upload.js', import.meta.url)
@@ -49,6 +50,7 @@ export async function getHanasandLogo(_req: FastifyRequest, res: FastifyReply) {
 
 const styles = `
 :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #070707; color: #f6f6f3; }
+:root[data-theme="light"] { color-scheme: light; background: #f4f5f7; color: #191a1c; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; min-height: 100vh; padding: 2rem 1rem; display: grid; place-items: center; }
@@ -538,6 +540,102 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 .album-dialog .primary { background: #f6f6f3; color: #111; }
 .album-dialog .danger { color: #ff8e8e; }
 .album-share-link { overflow-wrap: anywhere; }
+.theme-toggle {
+    display: inline-grid; width: 2.5rem; min-width: 2.5rem; height: 2.5rem; place-items: center;
+    border: 1px solid #48484a; border-radius: .65rem; background: #252527; color: #eee;
+    padding: .4rem; font-size: 1.1rem; line-height: 1; cursor: pointer;
+}
+.theme-toggle:hover { background: #3a3a3d; }
+:root[data-theme="light"] body { background: #f4f5f7; color: #191a1c; }
+:root[data-theme="light"] main { border-color: #d5d7da; background: #fff; }
+:root[data-theme="light"] main.gallery-page { border: 0; background: #f4f5f7; }
+:root[data-theme="light"] p, :root[data-theme="light"] .muted { color: #555b62; }
+:root[data-theme="light"] input {
+    border-color: #c7cbd0; background: #fff; color: #191a1c; caret-color: #191a1c;
+}
+:root[data-theme="light"] input:focus, :root[data-theme="light"] input:focus-visible {
+    border-color: #a5abb2; background-color: #fff; color: #191a1c; outline: none;
+}
+:root[data-theme="light"] input::selection { background: #c9dafa; color: #191a1c; }
+:root[data-theme="light"] input:-webkit-autofill, :root[data-theme="light"] input:autofill {
+    -webkit-text-fill-color: #191a1c; caret-color: #191a1c;
+    -webkit-box-shadow: 0 0 0 1000px #fff inset; box-shadow: 0 0 0 1000px #fff inset;
+}
+:root[data-theme="light"] button:not(.theme-toggle),
+:root[data-theme="light"] .upload-submit,
+:root[data-theme="light"] .upload-control,
+:root[data-theme="light"] .new-album,
+:root[data-theme="light"] .library-actions button,
+:root[data-theme="light"] .library-actions select,
+:root[data-theme="light"] .album-dialog button,
+:root[data-theme="light"] .viewer-toolbar button,
+:root[data-theme="light"] .viewer-nav button {
+    border-color: #c7cbd0; background: #fff; color: #191a1c;
+}
+:root[data-theme="light"] .login-form button,
+:root[data-theme="light"] .picker-fallback-browse,
+:root[data-theme="light"] .album-dialog .primary { background: #202124; color: #fff; }
+:root[data-theme="light"] .login-page #status:not(:empty) {
+    border-color: #dfaaaa; background: #fff2f2; color: #8a2525;
+}
+:root[data-theme="light"] .profile-icon { border-color: #c7cbd0; background: #fff; color: #30343a; }
+:root[data-theme="light"] .sign-out { border-color: #c7cbd0; }
+:root[data-theme="light"] .sign-out:hover { background: #e8eaed; }
+:root[data-theme="light"] .upload-submit:hover,
+:root[data-theme="light"] .upload-control:hover { border-color: #747b83; }
+:root[data-theme="light"] .picker-fallback { border-color: #d5d7da; background: #fff; }
+:root[data-theme="light"] .picker-fallback-drop-side { border-color: #d5d7da; background: #f4f5f7; }
+:root[data-theme="light"] .picker-fallback-dropzone { border-color: #c7cbd0; background: #fff; }
+:root[data-theme="light"] .picker-fallback-icon { border-color: #c7cbd0; color: #30343a; }
+:root[data-theme="light"] .picker-fallback-title { color: #191a1c; }
+:root[data-theme="light"] .picker-fallback-muted,
+:root[data-theme="light"] .picker-fallback-description { color: #555b62; }
+:root[data-theme="light"] .gallery-page > header { border-color: #d5d7da; background: #fff; color: #202124; }
+:root[data-theme="light"] .gallery-nav-link,
+:root[data-theme="light"] .density-control,
+:root[data-theme="light"] #library-menu-toggle,
+:root[data-theme="light"] .theme-toggle { border-color: #d0d3d7; background: #f4f5f7; color: #30343a; }
+:root[data-theme="light"] .gallery-nav-link:hover,
+:root[data-theme="light"] .density-control:hover,
+:root[data-theme="light"] #library-menu-toggle:hover,
+:root[data-theme="light"] .theme-toggle:hover { background: #e4e7eb; }
+:root[data-theme="light"] .photo-library-layout { background: #f4f5f7; }
+:root[data-theme="light"] .library-sidebar { border-color: #d5d7da; background: #fff; }
+:root[data-theme="light"] .library-section h2,
+:root[data-theme="light"] .library-nav .count,
+:root[data-theme="light"] .album-nav .count,
+:root[data-theme="light"] .photo-group-heading span { color: #626970; }
+:root[data-theme="light"] .library-nav,
+:root[data-theme="light"] .album-nav { color: #30343a; }
+:root[data-theme="light"] .library-nav:hover,
+:root[data-theme="light"] .library-nav[aria-current="page"],
+:root[data-theme="light"] .album-nav:hover,
+:root[data-theme="light"] .album-nav[aria-current="page"] { background: #e9edf2; color: #191a1c; }
+:root[data-theme="light"] .date-range { color: #30343a; }
+:root[data-theme="light"] .timeline-months button { border-color: #d0d3d7; background: #fff; color: #50565d; }
+:root[data-theme="light"] .timeline-months button:hover,
+:root[data-theme="light"] .timeline-months button:focus-visible { background: #e9edf2; color: #191a1c; }
+:root[data-theme="light"] .timeline-months button[aria-pressed="true"] { border-color: #202124; background: #202124; color: #fff; }
+:root[data-theme="light"] .grid-density-control { border-color: #c7cbd0; background: #fff; color: #30343a; }
+:root[data-theme="light"] #album-target { color-scheme: light; }
+:root[data-theme="light"] .file { border-color: #d5d7da; background: #fff; }
+:root[data-theme="light"] .preview,
+:root[data-theme="light"] .file-placeholder { background: #e7e9ec; }
+:root[data-theme="light"] .photo-card { background: #e7e9ec; }
+:root[data-theme="light"] .photo-card.is-selected { background: #d8e7ff; }
+:root[data-theme="light"] .photo-select-indicator { border-color: #fff; background: #202124cc; color: #fff; }
+:root[data-theme="light"] .photo-favorite,
+:root[data-theme="light"] .album-remove { border-color: #d0d3d7; background: #ffffffdf; color: #30343a; }
+:root[data-theme="light"] .selection-count { background: #e5efff; color: #203c62; }
+:root[data-theme="light"] .album-dialog { border-color: #d0d3d7; background: #fff; color: #191a1c; }
+:root[data-theme="light"] .album-dialog label { color: #50565d; }
+:root[data-theme="light"] .album-dialog input,
+:root[data-theme="light"] .album-dialog select { border-color: #c7cbd0; background: #fff; color: #191a1c; }
+:root[data-theme="light"] .album-dialog .danger { color: #9e2727; }
+:root[data-theme="light"] .photo-viewer { border-color: #d0d3d7; background: #fff; color: #191a1c; }
+:root[data-theme="light"] .viewer-stage { background: #f4f5f7; }
+:root[data-theme="light"] .viewer-info { border-color: #d5d7da; }
+:root[data-theme="light"] .loading-indicator { border-color: #c7cbd0; border-top-color: #30343a; }
 @media (max-width: 48rem) {
     main.login-page { padding: 1rem; }
     main.login-page header { align-items: flex-start; flex-direction: column; gap: .5rem; }
@@ -619,7 +717,7 @@ hanasand-upload-picker:defined > .picker-fallback { display: none; }
 `
 
 function shell(title: string, body: string, options: {
-    mainClass?: string, showBrand?: boolean, showLibraryToggle?: boolean, account?: boolean
+    mainClass?: string, showBrand?: boolean, showLibraryToggle?: boolean, account?: boolean, theme?: Theme
 } = {}) {
     const bodyClass = options.mainClass === 'gallery-page' ? 'gallery-body' : ''
     const icon = (path: string, extra?: string) => createElement('svg', {
@@ -663,7 +761,7 @@ function shell(title: string, body: string, options: {
         ? '<link rel="stylesheet" href="/assets/login-form.css"><script src="/assets/login-form.js" defer></script>'
         : ''
     return `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="${options.theme || 'dark'}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>${title} · Hanasand CDN</title>
@@ -673,9 +771,11 @@ ${loginAssets}
 <body class="${bodyClass}">
 <main class="${options.mainClass || ''}">
 ${sharedHeader}
+${themeControl(options.theme || 'dark')}
 <h1>${title}</h1>
 ${body}
 </main>
+${themeControlScript}
 </body>
 </html>`
 }
@@ -741,7 +841,9 @@ ${guestHint}
 <script defer src="/assets/bulk-upload.js"></script>
 ${uploadAuthScript()}
 `
-    return res.header('Cache-Control', 'private, no-store').type('text/html').send(shell('Upload media', body, { account }))
+    return res.header('Cache-Control', 'private, no-store').type('text/html').send(
+        shell('Upload media', body, { account, theme: getCdnTheme(req) }),
+    )
 }
 
 export async function getLoginPage(req: FastifyRequest, res: FastifyReply) {
@@ -853,7 +955,7 @@ window.cdnAuth = fetch('/api/auth/session', { cache: 'no-store', credentials: 's
     return res.header('Cache-Control', 'private, no-store').type('text/html').send(
         shell('Library', body, {
             mainClass: 'gallery-page', showBrand: false, showLibraryToggle: true,
-            account,
+            account, theme: getCdnTheme(req),
         }),
     )
 }
@@ -884,6 +986,6 @@ export async function getSharedAlbumPage(req: FastifyRequest, res: FastifyReply)
 <dialog id="album-form" class="album-dialog"></dialog>
 <script src="/assets/gallery.js" defer></script>`
     return res.header('Cache-Control', 'no-store').type('text/html').send(
-        shell('Shared album', body, { mainClass: 'gallery-page', showBrand: false }),
+        shell('Shared album', body, { mainClass: 'gallery-page', showBrand: false, theme: getCdnTheme(req) }),
     )
 }

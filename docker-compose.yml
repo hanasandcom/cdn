@@ -39,7 +39,7 @@ services:
       timeout: 5s
       retries: 3
     ports:
-      - "16501:8080"
+      - "4001:8080"
 
   postgres:
     container_name: cdn_database
@@ -60,7 +60,7 @@ services:
           create_host_path: false
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
     ports:
-      - "16502:5432"
+      - "4002:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cdn -d cdn"]
       interval: 5s
