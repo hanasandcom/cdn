@@ -34,5 +34,5 @@ export HANASAND_RELEASE_COMMIT=$(git rev-parse HEAD)
 # A failed build must leave running services intact.
 docker compose build cdn cdn_cron
 docker compose up -d --wait --wait-timeout 180
-curl --fail --silent --show-error http://127.0.0.1:8501/health
+curl --fail --silent --show-error http://127.0.0.1:16501/health
 printf '\nDeployed CDN %s\n' "$HANASAND_RELEASE_COMMIT"
