@@ -232,7 +232,7 @@
     })
     const state = {
         files: [], allFiles: [], recentFiles: [], albums: [], activeAlbum: null,
-        libraryTotal: 0, libraryComplete: false,
+        libraryTotal: 0, libraryComplete: false, loadMoreFailed: false,
         view: 'library', selected: new Set(), selecting: false, offset: 0, recentOffset: 0, trashOffset: 0,
         albumOffset: 0, photos: [], photoIndex: 0, search: '', month: '', months: [], searchRequest: 0,
     }
@@ -330,8 +330,10 @@
         }
         return result
     }
-    const libraryMetadataUrl = offset => withFilters(
-        `/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}/metadata?limit=5000&offset=${offset}`,
+    const libraryPageSize = 100
+    const libraryMetadataUrl = (offset, includeTotal = true) => withFilters(
+        `/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}/metadata?limit=${libraryPageSize}`
+            + `&sort=newest&offset=${offset}${includeTotal ? '' : '&includeTotal=false'}`,
     )
     const formatDate = value => {
         if (!value) return ''
@@ -822,6 +824,7 @@
         if (chronological) root.before(loadMore, sentinel)
         else root.after(loadMore, sentinel)
         loadMore.textContent = chronological ? 'Load older photos' : 'Load more'
+        loadMore.hidden = chronological
         videoPreviewObserver.disconnect()
         imagePreviewObserver.disconnect()
         if (state.view === 'trash') { renderTrash(); return }
@@ -1018,7 +1021,7 @@
         oldestPreparation = (async () => {
             while (!state.libraryComplete && ['library', 'favorites', 'images', 'videos'].includes(state.view)) {
                 const request = state.searchRequest
-                const next = await api(libraryMetadataUrl(state.offset))
+                const next = await api(libraryMetadataUrl(state.offset, state.view !== 'library'))
                 if (request !== state.searchRequest) break
                 if (!next.items?.length) {
                     state.libraryComplete = true
@@ -1298,7 +1301,7 @@
                 title.textContent = 'Library'
                 manageButton.hidden = true
                 const [metadata, months] = await Promise.all([
-                    api(libraryMetadataUrl(0)),
+                    api(libraryMetadataUrl(0, false)),
                     api(withSearch(`/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}/timeline`)),
                 ])
                 state.allFiles = metadata.items
@@ -1430,6 +1433,7 @@
     document.querySelectorAll('.library-nav').forEach(button => button.addEventListener('click', async () => {
         if (window.matchMedia('(max-width: 48rem)').matches) setSidebarOpen(false)
         const request = ++state.searchRequest
+        state.loadMoreFailed = false
         state.view = button.dataset.view
         state.month = ''
         state.selecting = false
@@ -1454,7 +1458,7 @@
             const recent = state.view === 'recent'
             const filesRequest = recent
                 ? api(withFilters(`/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}?sort=uploaded&limit=100&offset=0`))
-                : api(libraryMetadataUrl(0))
+                : api(libraryMetadataUrl(0, state.view !== 'library'))
             const [filesResult, months] = await Promise.all([
                 filesRequest,
                 api(withSearch(`/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}/timeline`)),
@@ -1487,6 +1491,7 @@
 
     async function searchLibrary(search) {
         state.selected.clear()
+        state.loadMoreFailed = false
         updateSelection()
         state.search = search
         const request = ++state.searchRequest
@@ -1534,7 +1539,7 @@
                 updateUserLoadMore()
             } else {
                 const [metadata, months] = await Promise.all([
-                    api(libraryMetadataUrl(0)),
+                    api(libraryMetadataUrl(0, state.view !== 'library')),
                     api(withSearch(`/api/files/user/${encodeURIComponent(window.cdnAuthUser.id)}/timeline`)),
                 ])
                 if (request !== state.searchRequest) return
@@ -1551,13 +1556,25 @@
             if (request === state.searchRequest) showError(error.message)
         }
     }
-    loadMore?.addEventListener('click', () => loadMoreFiles().catch(error => { loadMore.textContent = error.message }))
+    const showLoadMoreError = error => {
+        state.loadMoreFailed = true
+        loadMore.hidden = false
+        loadMore.textContent = state.view === 'library' ? 'Retry loading older photos' : error.message
+        loadMore.title = error.message
+    }
+    loadMore?.addEventListener('click', () => {
+        state.loadMoreFailed = false
+        loadMore.hidden = state.view === 'library'
+        loadMore.removeAttribute('title')
+        loadMoreFiles().catch(showLoadMoreError)
+    })
     const moreObserver = new IntersectionObserver(entries => {
         const bounds = document.querySelector('#scroll-sentinel')?.getBoundingClientRect()
         const canLoadMore = state.view === 'library' ? !state.libraryComplete : !loadMore.hidden
         if (entries.some(entry => entry.isIntersecting) && bounds?.top < window.innerHeight + 600
-            && bounds.bottom > -600 && root.getAttribute('aria-busy') !== 'true' && canLoadMore && !loadMore.disabled) {
-            loadMoreFiles().catch(error => { loadMore.textContent = error.message })
+            && bounds.bottom > -600 && root.getAttribute('aria-busy') !== 'true' && canLoadMore
+            && !state.loadMoreFailed && !loadMore.disabled) {
+            loadMoreFiles().catch(showLoadMoreError)
         }
     }, { rootMargin: '600px' })
     const sentinel = document.querySelector('#scroll-sentinel')
@@ -1636,7 +1653,7 @@
         }
         loadMore.disabled = true
         try {
-            const next = await api(libraryMetadataUrl(state.offset))
+            const next = await api(libraryMetadataUrl(state.offset, state.view !== 'library'))
             if (request !== state.searchRequest) return
             if (!next.items.length) {
                 state.libraryComplete = true
@@ -1671,7 +1688,7 @@
             const request = state.searchRequest
             const [, metadata, months] = await Promise.all([
                 loadAlbums(),
-                api(libraryMetadataUrl(0)),
+                api(libraryMetadataUrl(0, false)),
                 api(`/api/files/user/${encodeURIComponent(auth.id)}/timeline`),
             ])
             if (request !== state.searchRequest) return

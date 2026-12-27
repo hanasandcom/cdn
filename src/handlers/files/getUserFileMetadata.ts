@@ -3,7 +3,10 @@ import run from '#db'
 import { getRequestUserId } from '#utils/auth/session.ts'
 
 type Params = { id: string }
-type Query = { limit?: string, offset?: string, search?: string, month?: string, favorites?: string, media?: string }
+type Query = {
+    limit?: string, offset?: string, search?: string, month?: string, favorites?: string, media?: string,
+    sort?: string, includeTotal?: string,
+}
 
 export default async function getUserFileMetadata(
     req: FastifyRequest<{ Params: Params, Querystring: Query }>, res: FastifyReply,
@@ -24,6 +27,10 @@ export default async function getUserFileMetadata(
     }
     const favorites = req.query.favorites === 'true' ? 'true' : ''
     const media = req.query.media || 'all'
+    const includeTotal = req.query.includeTotal !== 'false'
+    const order = req.query.sort === 'newest'
+        ? 'COALESCE(photo_taken_at,source_modified_at) DESC NULLS LAST,id DESC'
+        : 'COALESCE(photo_taken_at,source_modified_at) ASC NULLS FIRST,id ASC'
     if (!['all', 'images', 'videos'].includes(media)) {
         return res.status(400).send({ error: 'media must be all, images, or videos.' })
     }
@@ -31,7 +38,7 @@ export default async function getUserFileMetadata(
     try {
         const result = await run(`SELECT id,name,description,type,owner,uploaded_at,source_modified_at,
                 photo_taken_at,photo_taken_offset_minutes,location_label,latitude,longitude,is_favorite,
-                COALESCE(storage_size,octet_length(data)) AS size_bytes,COUNT(*) OVER() AS total_count
+                COALESCE(storage_size,octet_length(data)) AS size_bytes${includeTotal ? ',COUNT(*) OVER() AS total_count' : ''}
             FROM files
             WHERE owner=$1 AND deleted_at IS NULL AND purge_started_at IS NULL
               AND type IN ('image/jpeg','image/png','image/gif','image/webp','image/avif','image/heic','image/heif',
@@ -43,10 +50,10 @@ export default async function getUserFileMetadata(
                   ELSE source_modified_at AT TIME ZONE 'UTC' END,'YYYY-MM')=$5)
               AND ($6='' OR is_favorite)
               AND ($7='all' OR ($7='images' AND type LIKE 'image/%') OR ($7='videos' AND type LIKE 'video/%'))
-            ORDER BY COALESCE(photo_taken_at,source_modified_at) ASC NULLS FIRST,id ASC
+            ORDER BY ${order}
             LIMIT $2 OFFSET $3`, [id, limit, offset, search, month, favorites, media])
-        const total = Number(result.rows[0]?.total_count || 0)
-        for (const file of result.rows) delete file.total_count
+        const total = includeTotal ? Number(result.rows[0]?.total_count || 0) : undefined
+        if (includeTotal) for (const file of result.rows) delete file.total_count
         return res.send({ items: result.rows, total, limit, offset })
     } catch (error) {
         req.log.error({ error, userId: id }, 'Failed to fetch user file metadata')

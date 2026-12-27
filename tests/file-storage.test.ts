@@ -131,6 +131,34 @@ test('trash reads validate a single-use proof once, even behind the public limit
     expect((await app.inject({ url, headers })).statusCode).toBe(401)
 })
 
+test('photo metadata supports newest-first pages without a full-library count', async () => {
+    const ids = ['gallery-page-old','gallery-page-middle','gallery-page-new']
+    try {
+        await pool.query(`INSERT INTO files(id,name,data,path,type,owner,source_modified_at) VALUES
+            ('gallery-page-old','old.jpg',$1,'gallery-page-old','image/jpeg','owner','2025-01-01T00:00:00Z'),
+            ('gallery-page-middle','middle.jpg',$1,'gallery-page-middle','image/jpeg','owner','2025-02-01T00:00:00Z'),
+            ('gallery-page-new','new.jpg',$1,'gallery-page-new','image/jpeg','owner','2025-03-01T00:00:00Z')`, [Buffer.from('image')])
+        const headers = { id: 'owner', authorization: 'Bearer valid' }
+        const first = await app.inject({
+            url: '/api/files/user/owner/metadata?limit=2&sort=newest&includeTotal=false', headers,
+        })
+        expect(first.statusCode).toBe(200)
+        expect(first.json().items.map((file: { id: string }) => file.id))
+            .toEqual(['gallery-page-new', 'gallery-page-middle'])
+        expect(first.json()).not.toHaveProperty('total')
+        const next = await app.inject({
+            url: '/api/files/user/owner/metadata?limit=2&offset=2&sort=newest&includeTotal=false', headers,
+        })
+        expect(next.json().items.map((file: { id: string }) => file.id)).toEqual(['gallery-page-old'])
+        const counted = await app.inject({
+            url: '/api/files/user/owner/metadata?limit=2&sort=newest', headers,
+        })
+        expect(counted.json().total).toBe(3)
+    } finally {
+        await pool.query('DELETE FROM files WHERE id=ANY($1::text[])', [ids])
+    }
+})
+
 for (const suffix of ['', '/timeline', '/metadata']) {
     test('one proof per private listing request, never shared across requests: ' + suffix, async () => {
         const url = '/api/files/user/owner' + suffix
