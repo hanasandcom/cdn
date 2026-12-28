@@ -15,7 +15,8 @@ const batches = new Map<string, { hits: number, result: Promise<unknown> }>()
 let active = 0
 
 const batchWindowMs = 25
-const maxPendingRequests = 128
+const maxPendingRequests = 256
+const writing = new Map<string, Promise<unknown>>()
 
 export default async function postRequest(req: FastifyRequest, res: FastifyReply) {
     try {
@@ -56,9 +57,22 @@ export default async function postRequest(req: FastifyRequest, res: FastifyReply
             return res.status(201).send(await batch.result)
 
             async function writeBatch() {
-                await new Promise(resolve => setTimeout(resolve, batchWindowMs))
+                // Keep gathering duplicates while a prior write to this row is pending.
+                const prior = writing.get(key)
+                await Promise.all([
+                    new Promise(resolve => setTimeout(resolve, batchWindowMs)),
+                    prior?.catch(() => undefined),
+                ])
                 batches.delete(key)
-                const hits = batch.hits
+                writing.set(key, batch.result)
+                try {
+                    return await persist(batch.hits)
+                } finally {
+                    writing.delete(key)
+                }
+            }
+
+            async function persist(hits: number) {
                 const query = `
                     INSERT INTO request_logs (domain, ip, user_agent, path, method, referer, hits)
                     VALUES ($1, $2, $3, $4, $5, $6, $7)
