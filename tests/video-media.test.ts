@@ -22,6 +22,7 @@ async function query(sql: string, values: unknown[] = []) {
     const result = (data: unknown[]) => ({ rows: data, rowCount: data.length })
     if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql) || sql.includes('pg_advisory_xact_lock')) return result([])
     if (sql.includes('AS used FROM files')) return result([{ used: '0' }])
+    if (sql.includes('AS owner_limit')) return result([{ total: '0', owned: '0', owner_limit: String(5 * 1024 ** 3) }])
     if (sql.includes('SELECT id,type,data,storage_key')) {
         generationReads++
         if (String(values[0]).startsWith('bound-')) { await generationGate; return result([]) }
@@ -47,7 +48,8 @@ mock.module('#db', () => ({ default: query }))
 mock.module('../src/utils/db/pool.ts', () => ({ default: {
     query, connect: async () => ({ query, release() {} }),
 } }))
-mock.module('#utils/auth/session.ts', () => ({ getSessionUserId: async (req: FastifyRequest) => req.headers['x-user'] || null }))
+const userId = async (req: FastifyRequest) => req.headers['x-user'] || null
+mock.module('#utils/auth/session.ts', () => ({ getSessionUserId: userId, getRequestUserId: userId }))
 const { createVideoDerivative, probeVideo } = await import('../src/utils/videoMedia.ts')
 const { sendFileBody, storagePath, storeVideoDerivative } = await import('../src/utils/fileStorage.ts')
 const { default: getFile } = await import('../src/handlers/files/get.ts')

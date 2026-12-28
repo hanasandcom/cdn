@@ -51,3 +51,17 @@ Keep the OS disk separate from the data RAID. A single path namespace can simpli
 service configuration without combining their failure domains. Add data storage to
 the data tier through a separately planned, backed-up migration; do not merge the
 boot disk into this RAID as part of an outage repair.
+
+### Rolling releases on Inspur
+
+Use scripts/deploy-inspur.sh with a healthy primary on 4001 and OpenResty’s
+local probe on 4004. The script starts the candidate on loopback port 4003
+with the same storage and database. Migrations must support both versions.
+The script checks the release ID, switches the public and logger routes,
+drains the old sockets, replaces the primary and verifies the return route.
+Direct clients of 4001 bypass this protection.
+
+If primary replacement fails, keep the serving candidate running and retry
+the same revision. Check the X-CDN-Upstream header on 127.0.0.1:4004/health
+before removing any leftover candidate. The route flag lives in OpenResty
+under /run/hanasand-cdn-candidate. Avoid recreating OpenResty mid-release.

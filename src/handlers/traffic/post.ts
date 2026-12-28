@@ -95,15 +95,19 @@ export default async function postRequest(req: FastifyRequest, res: FastifyReply
                     hits,
                 ]
 
-                const result = await trafficPool.query(query, params)
-
+                const client = await trafficPool.connect()
                 try {
-                    await updateRollups({ domain, ip, user_agent, path: logPath, hits })
+                    await client.query('BEGIN')
+                    const result = await client.query(query, params)
+                    await updateRollups(client, { domain, ip, user_agent, path: logPath, hits })
+                    await client.query('COMMIT')
+                    return result.rows[0]
                 } catch (error) {
-                    console.error(`Rollup update skipped: ${error}`)
+                    await client.query('ROLLBACK').catch(() => {})
+                    throw error
+                } finally {
+                    client.release()
                 }
-
-                return result.rows[0]
             }
         } finally {
             active--

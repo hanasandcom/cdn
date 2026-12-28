@@ -1,4 +1,5 @@
 #!/bin/sh
+set -eu
 
 START_TIME=$(date +%s)
 
@@ -9,19 +10,19 @@ echo "-------------------------------------------"
 
 export PGHOST="${DB_HOST}"
 
-psql "postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:5432/${DB_NAME}" <<EOF
-BEGIN;
+PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" <<EOF
+-- Only archive rows actually removed, including any updates we waited for.
+WITH archived AS (
+    DELETE FROM request_logs
+    RETURNING domain, ip, user_agent, path, method, referer, hits, first_seen, last_seen
+)
 
 INSERT INTO request_logs_all (domain, ip, user_agent, path, method, referer, hits, first_seen, last_seen)
 SELECT domain, ip, user_agent, path, method, referer, hits, first_seen, last_seen
-FROM request_logs;
-
-TRUNCATE TABLE request_logs;
-
-COMMIT;
+FROM archived;
 EOF
 
-psql "postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:5432/${DB_NAME}" <<EOF
+PGPASSWORD="$DB_PASSWORD" psql -X -v ON_ERROR_STOP=1 -U "$DB_USER" -d "$DB_NAME" <<EOF
 DELETE FROM request_metric_recent_hourly
 WHERE bucket < date_trunc('hour', NOW()) - INTERVAL '8 days';
 EOF

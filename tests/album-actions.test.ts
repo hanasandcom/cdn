@@ -70,15 +70,16 @@ async function albums(user: string) {
     return response.json() as Array<{ id: string, is_pinned: boolean, member_role: string, photo_count: number }>
 }
 
+const schema = `album_test_${randomUUID().replaceAll('-', '')}`
+
 beforeAll(async () => {
     await client.connect()
     connected = true
     const identity = await client.query('SELECT current_database() AS db, current_user AS username')
     assert.deepEqual(identity.rows[0], { db: 'cdn_album_actions_test', username: 'cdn_album_actions_test' })
-    await client.query('BEGIN')
-    const schema = `album_test_${randomUUID().replaceAll('-', '')}`
+    // Migrations open and commit their own transactions. Keep the schema session-local.
     await client.query(`CREATE SCHEMA ${schema}`)
-    await client.query(`SET LOCAL search_path TO ${schema}`)
+    await client.query(`SET search_path TO ${schema}`)
     await client.query(`CREATE TABLE files (
         id TEXT PRIMARY KEY, name TEXT, type TEXT, data BYTEA, uploaded_at TIMESTAMPTZ DEFAULT NOW()
     );
@@ -86,6 +87,7 @@ beforeAll(async () => {
     CREATE TABLE request_logs_all (LIKE request_logs);`)
     await ensureSchema()
     await ensureSchema()
+    await client.query('BEGIN')
     await app.ready()
 })
 
@@ -118,7 +120,10 @@ afterAll(async () => {
     globalThis.fetch = originalFetch
     await app.close()
     if (connected) {
-        try { await client.query('ROLLBACK') } finally { await client.end() }
+        try {
+            await client.query('ROLLBACK')
+            await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`)
+        } finally { await client.end() }
     }
 })
 
@@ -135,7 +140,7 @@ describe('album actions with isolated PostgreSQL', () => {
 
     test('pins persist per user, sort first, remain idempotent, and unpin independently', async () => {
         expect((await albums('owner-test')).map(row => row.id)).toEqual(['album-new', 'album-old'])
-        const before = (await client.query("SELECT updated_at FROM photo_albums WHERE id='album-old'")).rows[0]
+        const before = (await client.query('SELECT updated_at FROM photo_albums WHERE id=\'album-old\'')).rows[0]
         for (let attempt = 0; attempt < 2; attempt++) {
             const response = await pin('owner-test', true)
             expect(response.statusCode).toBe(200)
@@ -152,7 +157,7 @@ describe('album actions with isolated PostgreSQL', () => {
         expect((await pin('owner-test', false)).statusCode).toBe(200)
         expect((await albums('owner-test'))[0].id).toBe('album-new')
         expect((await albums('viewer-test'))[0]).toMatchObject({ id: 'album-old', is_pinned: true })
-        expect((await client.query("SELECT updated_at FROM photo_albums WHERE id='album-old'")).rows[0]).toEqual(before)
+        expect((await client.query('SELECT updated_at FROM photo_albums WHERE id=\'album-old\'')).rows[0]).toEqual(before)
     })
 
     test('viewers and contributors can pin only while they have album access', async () => {
@@ -169,7 +174,7 @@ describe('album actions with isolated PostgreSQL', () => {
     })
 
     test('unauthorized and cross-origin requests cannot view or change album pins', async () => {
-        await client.query("UPDATE photo_albums SET public_token='synthetic-public-token' WHERE id='album-old'")
+        await client.query('UPDATE photo_albums SET public_token=\'synthetic-public-token\' WHERE id=\'album-old\'')
         expect(await albums('outsider-test')).toEqual([])
         for (const id of ['album-old', 'missing-album']) {
             const response = await pin('outsider-test', true, id)
@@ -225,7 +230,9 @@ describe('album actions with isolated PostgreSQL', () => {
             payload: { userId: 'new-member', role: 'contributor' } })
         expect(invite.statusCode).toBe(201)
         expect(invite.json()).toMatchObject({ user_id: 'new-member', role: 'contributor' })
-        const disabled = await app.inject({ method: 'PATCH', url: '/api/albums/album-old', headers: headers(), payload: { isPublic: false } })
+        const disabled = await app.inject({
+            method: 'PATCH', url: '/api/albums/album-old', headers: headers(), payload: { isPublic: false },
+        })
         expect(disabled.json()).toMatchObject({ is_public: false, public_token: null })
     })
 

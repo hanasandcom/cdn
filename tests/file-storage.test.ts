@@ -2,7 +2,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import Fastify from 'fastify'
 import multipart from '@fastify/multipart'
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile, readdir, rm } from 'node:fs/promises'
+import { uploadDirectory } from './uploadTestStorage'
 import pool from '../src/utils/db/pool.ts'
 import { prepareStorage, storageDirectory, persistFile, storageStatus, storageLimit, defaultOwnerStorageLimit, StorageError } from '../src/utils/fileStorage.ts'
 import postFile from '../src/handlers/files/post.ts'
@@ -15,6 +16,7 @@ import getUserTimeline from '../src/handlers/files/getUserTimeline.ts'
 import getUserFileMetadata from '../src/handlers/files/getUserFileMetadata.ts'
 import registerPublicReadRateLimiter from '../src/utils/rateLimit/publicReadLimiter.ts'
 
+let testSchema = ''
 const app = Fastify()
 const proofs = new Map<string, number>()
 const originalFetch = globalThis.fetch
@@ -26,8 +28,11 @@ beforeAll(async () => {
     if (process.env.DB_HOST !== 'cdn-restore-test-db' && !localDatabase) {
         throw new Error('Tests require the isolated database.')
     }
+    const schema = 'upload_test_' + crypto.randomUUID().replaceAll('-', '')
+    pool.on('connect', client => { void client.query('SET search_path TO ' + schema) })
+    await pool.query('CREATE SCHEMA ' + schema)
+    testSchema = schema
     await prepareStorage()
-    await pool.query('DROP TABLE IF EXISTS files')
     await pool.query(`CREATE TABLE files(
         id TEXT PRIMARY KEY,name TEXT,description TEXT,data BYTEA NOT NULL,path TEXT UNIQUE,type TEXT,owner TEXT,
         uploaded_at TIMESTAMPTZ DEFAULT NOW(),upload_key TEXT,storage_key TEXT,storage_size BIGINT,
@@ -77,7 +82,16 @@ beforeAll(async () => {
     app.delete('/files/:id', deleteFile)
     await app.ready()
 })
-afterAll(async () => { globalThis.fetch = originalFetch; await app.close(); await pool.end() })
+afterAll(async () => {
+    globalThis.fetch = originalFetch
+    await app.close()
+    try {
+        if (testSchema) await pool.query('DROP SCHEMA ' + testSchema + ' CASCADE')
+    } finally {
+        await pool.end()
+        await rm(uploadDirectory, { recursive: true, force: true })
+    }
+})
 function upload(body: string, path: string, auth = true, token = 'valid', uploadKey?: string) {
     const boundary = 'cdn-boundary'
     const fields = { name: 'test.txt', type: 'text/plain', path }
