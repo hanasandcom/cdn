@@ -1,3 +1,4 @@
+import type { FastifyMultipartBaseOptions } from '@fastify/multipart'
 import { basename } from 'node:path'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { randomUUID } from 'node:crypto'
@@ -42,10 +43,11 @@ export default async function postBulkFiles(
     const sourceModifiedByKey = new Map<string, string>()
     try {
         finish = await beginUpload(userId, { fileCount, mode: 'bulk' })
-        for await (const part of req.parts({
+        const options = {
             limits: { fileSize: maxFileBytes, files: maxBulkFiles, fields: maxBulkFiles, parts: maxBulkFiles * 2 },
             throwFileSizeLimit: false,
-        })) {
+        } satisfies FastifyMultipartBaseOptions
+        for await (const part of req.parts(options)) {
             if (part.type === 'field') {
                 const key = part.fieldname.startsWith('sourceModified:') ? part.fieldname.slice(15) : ''
                 const value = String(part.value)

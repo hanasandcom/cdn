@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from 'bun:test'
 import pg from 'pg'
 
@@ -116,7 +116,7 @@ test('legacy database originals count against the service-wide limit before atta
         .rejects.toMatchObject({ statusCode: 507 })
     expect((await control.query('SELECT octet_length(data),playback_storage_key FROM files WHERE id=$1', ['fixture'])).rows[0])
         .toEqual({ octet_length: 1048576, playback_storage_key: null })
-    expect((await readdir(directory)).sort()).toEqual([originalKey, path.split('/').at(-1)].sort())
+    expect((await readdir(directory)).sort()).toEqual([originalKey, basename(path)].sort())
 })
 
 test('generated variants count against the owner base plus additive extra', async () => {
@@ -127,7 +127,7 @@ test('generated variants count against the owner base plus additive extra', asyn
         .rejects.toMatchObject({ statusCode: 507 })
     expect((await control.query('SELECT playback_storage_key FROM files WHERE id=$1', ['fixture'])).rows[0])
         .toEqual({ playback_storage_key: null })
-    expect((await readdir(directory)).sort()).toEqual([originalKey, path.split('/').at(-1)].sort())
+    expect((await readdir(directory)).sort()).toEqual([originalKey, basename(path)].sort())
 })
 
 test('image thumbnails also respect the owner base plus additive extra', async () => {

@@ -1,3 +1,4 @@
+import { fetchStub } from './fetchStub'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
@@ -132,7 +133,7 @@ describe('album actions with isolated PostgreSQL', () => {
         deleteAlbumBeforePinInsert = true
         const response = await pin('owner-test', true)
         expect(response.statusCode).toBe(404)
-        expect(response.json()).toEqual({ error: 'Album not found.' })
+        expect(response.json<{ error: string }>()).toEqual({ error: 'Album not found.' })
         expect(deleteAlbumBeforePinInsert).toBe(false)
         expect((await client.query('SELECT * FROM photo_album_pins')).rowCount).toBe(0)
         expect((await albums('owner-test')).map(row => row.id)).toEqual(['album-new'])
@@ -144,7 +145,7 @@ describe('album actions with isolated PostgreSQL', () => {
         for (let attempt = 0; attempt < 2; attempt++) {
             const response = await pin('owner-test', true)
             expect(response.statusCode).toBe(200)
-            expect(response.json()).toEqual({ id: 'album-old', is_pinned: true })
+            expect(response.json<{ id: string, is_pinned: boolean }>()).toEqual({ id: 'album-old', is_pinned: true })
             expect(response.headers['cache-control']).toBe('private, no-store')
         }
         expect((await client.query('SELECT * FROM photo_album_pins')).rowCount).toBe(1)
@@ -153,7 +154,7 @@ describe('album actions with isolated PostgreSQL', () => {
         expect((await albums('viewer-test')).map(row => [row.id, row.is_pinned]))
             .toEqual([['album-new', false], ['album-old', false]])
         expect((await pin('viewer-test', true)).statusCode).toBe(200)
-        expect((await pin('owner-test', false)).json()).toEqual({ id: 'album-old', is_pinned: false })
+        expect((await pin('owner-test', false)).json<{ id: string, is_pinned: boolean }>()).toEqual({ id: 'album-old', is_pinned: false })
         expect((await pin('owner-test', false)).statusCode).toBe(200)
         expect((await albums('owner-test'))[0].id).toBe('album-new')
         expect((await albums('viewer-test'))[0]).toMatchObject({ id: 'album-old', is_pinned: true })
@@ -179,7 +180,7 @@ describe('album actions with isolated PostgreSQL', () => {
         for (const id of ['album-old', 'missing-album']) {
             const response = await pin('outsider-test', true, id)
             expect(response.statusCode).toBe(404)
-            expect(response.json()).toEqual({ error: 'Album not found.' })
+            expect(response.json<{ error: string }>()).toEqual({ error: 'Album not found.' })
             const album = await app.inject({ method: 'GET', url: `/api/albums/${id}`, headers: headers('outsider-test') })
             expect(album.statusCode).toBe(404)
         }
@@ -194,7 +195,7 @@ describe('album actions with isolated PostgreSQL', () => {
         for (const value of ['true', 1, null, {}, []]) expect((await pin('owner-test', value)).statusCode).toBe(400)
         const missing = await app.inject({ method: 'PUT', url: '/api/albums/album-old/pin', headers: headers(), payload: {} })
         expect(missing.statusCode).toBe(400)
-        globalThis.fetch = (async () => { throw new Error('Synthetic Identity outage') }) as typeof fetch
+        globalThis.fetch = fetchStub(async () => { throw new Error('Synthetic Identity outage') })
         expect((await pin('owner-test', true)).statusCode).toBe(503)
         expect((await client.query('SELECT * FROM photo_album_pins')).rowCount).toBe(0)
     })
@@ -242,7 +243,7 @@ describe('album actions with isolated PostgreSQL', () => {
         await pin('viewer-test', true)
         const response = await app.inject({ method: 'DELETE', url: '/api/albums/album-old', headers: headers() })
         expect(response.statusCode).toBe(200)
-        expect(response.json()).toEqual({ deleted: 'album-old' })
+        expect(response.json<{ deleted: string }>()).toEqual({ deleted: 'album-old' })
         for (const table of ['photo_albums', 'photo_album_items', 'photo_album_members', 'photo_album_pins']) {
             const column = table === 'photo_albums' ? 'id' : 'album_id'
             expect((await client.query(`SELECT * FROM ${table} WHERE ${column}=$1`, ['album-old'])).rowCount).toBe(0)

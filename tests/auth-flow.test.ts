@@ -1,3 +1,4 @@
+import { fetchStub } from './fetchStub'
 import { afterEach, describe, expect, test } from 'bun:test'
 import login from '../src/handlers/auth/login.ts'
 import { getPasskeyOptions, getSsoStart, postPasskeyVerify, postSocialStart, postSsoStart } from '../src/handlers/auth/identityFlow.ts'
@@ -114,10 +115,10 @@ describe('CDN Identity login proxies', () => {
 
     test('rejects malformed passkey challenge IDs before contacting Identity', async () => {
         let calls = 0
-        globalThis.fetch = (async () => {
+        globalThis.fetch = fetchStub(async () => {
             calls++
             return Response.json({ error: 'unexpected upstream request' })
-        }) as typeof fetch
+        })
         const res = reply()
 
         await postPasskeyVerify(request({ body: { challengeId: 'malformed', credential: { id: 'credential' } } }) as never, res as never)
@@ -129,7 +130,7 @@ describe('CDN Identity login proxies', () => {
 
     test('rejects cross-origin POSTs before contacting Identity', async () => {
         let calls = 0
-        globalThis.fetch = (async () => { calls++; return Response.json({ url: 'https://idp.example.test' }) }) as typeof fetch
+        globalThis.fetch = fetchStub(async () => { calls++; return Response.json({ url: 'https://idp.example.test' }) })
         const res = reply()
 
         await postSsoStart(request({ headers: { host: 'cdn.hanasand.com', origin: 'https://attacker.example' }, body: { binding: 'a'.repeat(43) } }) as never, res as never)
@@ -158,7 +159,7 @@ describe('CDN Identity login proxies', () => {
 
     test('binds SSO in a short-lived shared HttpOnly cookie before returning the provider URL', async () => {
         const binding = 'b'.repeat(43)
-        globalThis.fetch = (async () => Response.json({ url: 'https://idp.example.test/authorize' })) as typeof fetch
+        globalThis.fetch = fetchStub(async () => Response.json({ url: 'https://idp.example.test/authorize' }))
         const res = reply()
 
         await postSsoStart(request({ body: { binding, redirectPath: '/gallery' } }) as never, res as never)
@@ -215,7 +216,7 @@ describe('CDN Identity login proxies', () => {
 
     test('rejects insecure and untrusted CDN SSO start requests before contacting Identity', async () => {
         let calls = 0
-        globalThis.fetch = (async () => { calls++; return Response.json({ url: 'https://accounts.google.com/' }) }) as typeof fetch
+        globalThis.fetch = fetchStub(async () => { calls++; return Response.json({ url: 'https://accounts.google.com/' }) })
         for (const values of [
             { headers: { host: 'cdn.hanasand.com' }, protocol: 'http' },
             { headers: { host: 'cdn.hanasand.com.attacker.test' }, protocol: 'https' },
@@ -229,7 +230,7 @@ describe('CDN Identity login proxies', () => {
     })
 
     test('rejects a successful Identity response without a provider URL', async () => {
-        globalThis.fetch = (async () => Response.json({})) as typeof fetch
+        globalThis.fetch = fetchStub(async () => Response.json({}))
         const res = reply()
 
         await getSsoStart(request({

@@ -1,3 +1,4 @@
+import { fetchStub } from './fetchStub'
 import { afterAll, expect, mock, test } from 'bun:test'
 import Fastify from 'fastify'
 const originalFetch = globalThis.fetch
@@ -38,7 +39,7 @@ for (const access of ['outside', 'reader', 'editor', 'admin']) {
 test('missing and rejected sessions cannot read the overview', async () => {
     const url = '/api/blocklist/overview'
     expect((await app.inject(url)).statusCode).toBe(401)
-    globalThis.fetch = (async () => new Response(null, { status: 401 })) as typeof fetch
+    globalThis.fetch = fetchStub(async () => new Response(null, { status: 401 }))
     const denied = await app.inject({ url, headers: { id: 'user', authorization: 'Bearer invalid', dpop: 'invalid' } })
     expect(denied.statusCode).toBe(401)
     expect(denied.headers['x-blocklist-editable']).toBeUndefined()

@@ -140,7 +140,7 @@ test('trash reads validate a single-use proof once, even behind the public limit
     const headers = { id: 'owner', authorization: 'Bearer valid', dpop: 'trash-listing' }
     const result = await app.inject({ url, headers })
     expect(result.statusCode).toBe(200)
-    expect(result.json()).toEqual([])
+    expect(result.json<unknown[]>()).toEqual([])
     expect(proofs.get(headers.dpop)).toBe(1)
     expect((await app.inject({ url, headers })).statusCode).toBe(401)
 })
@@ -265,10 +265,12 @@ test('storage pressure warns before capacity and blocks writes at the limit', as
 test('per-owner storage quota overrides the default without changing it globally', async () => {
     expect(defaultOwnerStorageLimit).toBe(5 * 1024 ** 3)
     await pool.query('INSERT INTO file_storage_quotas(owner,extra_bytes) VALUES ($1,$2)', ['quota-test-owner', 7])
-    const save = async (client: import('pg').PoolClient, key: string) => client.query(
-        'INSERT INTO files(id,name,data,path,type,owner,storage_key,storage_size) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-        ['quota-test-file', 'quota-test', Buffer.alloc(0), key, 'application/octet-stream', 'quota-test-owner', key, defaultOwnerStorageLimit + 6],
-    )
+    const save = async (client: import('pg').PoolClient, key: string) => {
+        await client.query(
+            'INSERT INTO files(id,name,data,path,type,owner,storage_key,storage_size) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+            ['quota-test-file', 'quota-test', Buffer.alloc(0), key, 'application/octet-stream', 'quota-test-owner', key, defaultOwnerStorageLimit + 6],
+        )
+    }
     await persistFile('quota-test-owner', Buffer.from('12345678901'), save)
     await expect(persistFile('quota-test-owner', Buffer.from('123'), async () => {}))
         .rejects.toMatchObject({ statusCode: 413 } satisfies Partial<StorageError>)

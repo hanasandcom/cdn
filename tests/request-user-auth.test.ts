@@ -22,7 +22,7 @@ test('request identity accepts Bearer id credentials and forwards the device pro
         headers: { id: 'claimed-owner', authorization: 'Bearer valid-token', dpop: 'signed-proof' },
     })
 
-    expect(response.json()).toEqual({ id: 'verified-owner' })
+    expect(response.json<{ id: string }>()).toEqual({ id: 'verified-owner' })
     expect(identityRequests.at(-1)?.get('Authorization')).toBe('Bearer valid-token')
     expect(identityRequests.at(-1)?.get('DPoP')).toBe('signed-proof')
     expect(identityRequests.at(-1)?.get('x-device-proof-method')).toBe('GET')
@@ -34,6 +34,6 @@ test('request identity keeps cookie session authentication', async () => {
         headers: { cookie: 'id=cookie-owner; access_token=cookie-token' },
     })
 
-    expect(response.json()).toEqual({ id: 'verified-owner' })
+    expect(response.json<{ id: string }>()).toEqual({ id: 'verified-owner' })
     expect(identityRequests.at(-1)?.get('Authorization')).toBe('Bearer cookie-token')
 })

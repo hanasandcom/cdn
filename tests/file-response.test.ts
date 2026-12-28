@@ -1,3 +1,4 @@
+import { fetchStub } from './fetchStub'
 import { describe, expect, test } from 'bun:test'
 import {
     getExifReaderScript,
@@ -126,7 +127,7 @@ describe('CDN session cookies', () => {
 describe('Identity session checks', () => {
     test('keeps an unavailable Identity API from being treated as a signed-out session', async () => {
         const originalFetch = globalThis.fetch
-        globalThis.fetch = (async () => new Response('unavailable', { status: 503 })) as typeof fetch
+        globalThis.fetch = fetchStub(async () => new Response('unavailable', { status: 503 }))
 
         try {
             await expect(tokenWrapper('user-1', 'session-token')).rejects.toMatchObject({
@@ -140,7 +141,7 @@ describe('Identity session checks', () => {
 
     test('treats an invalid Identity token as signed out', async () => {
         const originalFetch = globalThis.fetch
-        globalThis.fetch = (async () => new Response('invalid', { status: 401 })) as typeof fetch
+        globalThis.fetch = fetchStub(async () => new Response('invalid', { status: 401 }))
 
         try {
             await expect(tokenWrapper('user-1', 'expired-token')).resolves.toMatchObject({ status: false, id: null })
@@ -153,9 +154,9 @@ describe('Identity session checks', () => {
 describe('standalone CDN pages', () => {
     test('renders a working sidebar control and a Hanasand profile link for signed-in users', async () => {
         const originalFetch = globalThis.fetch
-        globalThis.fetch = (async () => new Response(JSON.stringify({
+        globalThis.fetch = fetchStub(async () => new Response(JSON.stringify({
             id: 'user-1', token: 'session-token', expires_at: '2026-10-24T00:00:00.000Z',
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as typeof fetch
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
 
         try {
             const { html } = await page(getGalleryPage, {
@@ -189,9 +190,9 @@ describe('standalone CDN pages', () => {
     test('upload supports guests while the gallery requires a session', async () => {
         const uploadPage = await page(getUploadPage)
         const originalFetch = globalThis.fetch
-        globalThis.fetch = (async () => new Response(JSON.stringify({
+        globalThis.fetch = fetchStub(async () => new Response(JSON.stringify({
             id: 'user-1', token: 'session-token', expires_at: '2099-10-24T00:00:00.000Z',
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as typeof fetch
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
         let galleryPage: Awaited<ReturnType<typeof page>>
         try {
             galleryPage = await page(getGalleryPage, {
@@ -341,7 +342,7 @@ describe('standalone CDN pages', () => {
             ['/\\attacker.example/path', 'https://cdn.hanasand.com/gallery'],
             ['javascript:alert(1)', 'https://cdn.hanasand.com/gallery'],
             [undefined, 'https://cdn.hanasand.com/gallery'],
-        ]) {
+        ] as const) {
             const result = await page(getLoginPage, { query: { returnTo } })
             const target = new URL(result.redirectUrl)
             expect(target.origin).toBe('https://identity.hanasand.com')
